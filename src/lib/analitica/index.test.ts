@@ -133,3 +133,33 @@ describe("disponibilidad según la calidad de datos", () => {
     expect(a.tiemposMuertos).toEqual({ disponible: false, motivo: "En este partido no se registraban los tiempos muertos" });
   });
 });
+
+describe("analizarPartido con hastaSegundo (partido en curso)", () => {
+  const otro = partidoFixture({ id: "p0", fecha: "2026-11-01" });
+  const eventosOtro = [60, 120, 180].map((s) => tiro("propio", "gol", { segundo: s, partido_id: "p0" }));
+  const vivo = partidoFixture({ id: "pv", fecha: "2026-11-12" });
+  const eventosVivo = [
+    tiro("propio", "gol", { segundo: 100, partido_id: "pv" }),
+    ev({ tipo: "exclusion", resultado: null, equipo_origen: "propio", segundo: 1700, partido_id: "pv" }),
+  ];
+  const contexto = { partidos: [otro, vivo], eventosPorPartido: new Map([["p0", eventosOtro], ["pv", eventosVivo]]) };
+
+  it("escala a la parte jugada las referencias de partido completo (y no toca las devueltas)", () => {
+    const completo = analizarPartido(vivo, eventosVivo, contexto);
+    const enCurso = analizarPartido(vivo, eventosVivo, contexto, { hastaSegundo: 1800 });
+    expect(completo.factores.referencia).toBeCloseTo(0.75); // (1·3 + 3·0) / 4
+    expect(enCurso.factores.referencia).toBeCloseTo(0.375);
+    expect(enCurso.referencias.diferencialGoles).toEqual(completo.referencias.diferencialGoles);
+  });
+  it("las situaciones numéricas solo cuentan el tiempo jugado", () => {
+    const enCurso = analizarPartido(vivo, eventosVivo, contexto, { hastaSegundo: 1800 });
+    expect(enCurso.numericas.disponible).toBe(true);
+    if (!enCurso.numericas.disponible) return;
+    expect(enCurso.numericas.valor.porEstado.inferioridad.segundos).toBe(100);
+    expect(enCurso.numericas.valor.porEstado.igualdad.segundos).toBe(1700);
+  });
+  it("sin opciones se comporta como en la fase 1", () => {
+    const completo = analizarPartido(vivo, eventosVivo, contexto);
+    expect(completo.numericas.disponible && completo.numericas.valor.porEstado.igualdad.segundos).toBe(3480);
+  });
+});
