@@ -63,6 +63,10 @@ export const UMBRAL_FACTOR_DOMINANTE = 0.5;
 export const K_RITMO_MIN = 10;
 /** Peso (en posesiones) de la referencia de eficiencia en las Beta de la simulación. */
 export const K_EFIC = 20;
+/** Cotas de la referencia de eficiencia (goles por posesión) antes de usarla en
+ * las Beta: evitan parámetros 0 o 1 que dejan la Beta degenerada. */
+export const MIN_EFIC_REF = 0.01;
+export const MAX_EFIC_REF = 0.99;
 /** Penalización de eficiencia en inferioridad (y bonus en superioridad). */
 export const PENALIZ_INFERIORIDAD = 0.15;
 /** Simulaciones por punto histórico de la serie y para el instante actual. */

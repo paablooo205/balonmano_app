@@ -1,6 +1,6 @@
 import type { EventosRow } from "@/types/database";
 import {
-  K_EFIC, K_RITMO_MIN, MIN_DELTA_MOMENTO, MIN_DELTA_VARIACION, N_SIM_ACTUAL, N_SIM_SERIE,
+  K_EFIC, K_RITMO_MIN, MAX_EFIC_REF, MIN_DELTA_MOMENTO, MIN_DELTA_VARIACION, MIN_EFIC_REF, N_SIM_ACTUAL, N_SIM_SERIE,
   PENALIZ_INFERIORIDAD, VENTANA_VARIACION_MIN,
 } from "./constantes";
 import { estadoEn, type EstadoNumerico, type IntervaloExclusion } from "./numericas";
@@ -95,9 +95,21 @@ export function muestraBeta(a: number, b: number, rng: () => number): number {
   return x / (x + y);
 }
 
-function muestraBinomial(n: number, p: number, rng: () => number): number {
+/** Binomial(n, p) por inversión: una sola uniforme por extracción, recorriendo
+ * la pmf desde k = 0 con P(k+1) = P(k)·(n−k)/(k+1)·p/(1−p). Exacta. */
+export function muestraBinomial(n: number, p: number, rng: () => number): number {
+  if (n <= 0 || p <= 0) return 0;
+  if (p >= 1) return n;
+  const u = rng();
+  const cociente = p / (1 - p);
+  let pmf = Math.pow(1 - p, n);
+  let cum = pmf;
   let k = 0;
-  for (let i = 0; i < n; i++) if (rng() < p) k++;
+  while (u > cum && k < n) {
+    pmf *= ((n - k) / (k + 1)) * cociente;
+    k++;
+    cum += pmf;
+  }
   return k;
 }
 
@@ -141,8 +153,8 @@ export function probabilidadEn(
   const nSup = Math.round((n * seg.superioridad) / restante);
   const nIg = Math.max(0, n - nInf - nSup);
 
-  const refA = acotar(params.refAtaque, 0.01, 0.99);
-  const refD = acotar(params.refDefensa, 0.01, 0.99);
+  const refA = acotar(params.refAtaque, MIN_EFIC_REF, MAX_EFIC_REF);
+  const refD = acotar(params.refDefensa, MIN_EFIC_REF, MAX_EFIC_REF);
   const alfaA = gf + K_EFIC * refA;
   const betaA = Math.max(0, pp - gf) + K_EFIC * (1 - refA);
   const alfaD = gc + K_EFIC * refD;
@@ -202,8 +214,17 @@ function puntoEn(entrada: EntradaProbabilidad, t: number, nSim: number) {
   return r;
 }
 
-function causaDelTramo(desde: number, hasta: number, eventos: EventosRow[], parciales: Parcial[]): Causa {
-  const parcial = parciales.filter((p) => p.inicioSeg <= hasta && p.finSeg > desde).at(-1);
+/** Causa de un tramo. `delta` < 0 busca parciales del rival (la probabilidad cae);
+ * `delta` > 0, parciales nuestros. Entre los del equipo correcto gana el de más
+ * goles (empate: el más tardío). Sin ninguno, cae a exclusión / TM / goles. */
+function causaDelTramo(desde: number, hasta: number, delta: number, eventos: EventosRow[], parciales: Parcial[]): Causa {
+  const equipoQueExplica: Equipo = delta < 0 ? "rival" : "propio";
+  const parcial = parciales
+    .filter((p) => p.equipo === equipoQueExplica && p.inicioSeg <= hasta && p.finSeg > desde)
+    .reduce<Parcial | null>(
+      (mejor, p) => (!mejor || p.goles > mejor.goles || (p.goles === mejor.goles && p.inicioSeg >= mejor.inicioSeg) ? p : mejor),
+      null,
+    );
   if (parcial) {
     const contexto = parcial.contexto.find((c) => c.tipo === "exclusion" || c.tipo === "tiempo_muerto") ?? parcial.contexto[0] ?? null;
     return { tipo: "parcial", equipo: parcial.equipo, goles: parcial.goles, contexto };
@@ -233,7 +254,7 @@ export function calcularProbabilidad(entrada: EntradaProbabilidad): ResultadoPro
         minuto: Math.ceil(serie[i].segundo / 60),
         segundo: serie[i].segundo,
         delta,
-        causa: causaDelTramo(serie[i - 1].segundo, serie[i].segundo, entrada.eventos, entrada.parciales),
+        causa: causaDelTramo(serie[i - 1].segundo, serie[i].segundo, delta, entrada.eventos, entrada.parciales),
       };
     }
   }

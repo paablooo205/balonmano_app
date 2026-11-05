@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ev, tiro } from "./fixtures";
-import { calcularProbabilidad, estadoEnSegundo, mulberry32, probabilidadEn, semillaDe, type ParametrosProbabilidad } from "./probabilidad";
-import { parciales } from "./rachas";
+import { calcularProbabilidad, estadoEnSegundo, mulberry32, muestraBeta, muestraBinomial, probabilidadEn, semillaDe, type ParametrosProbabilidad } from "./probabilidad";
+import { parciales, type Parcial } from "./rachas";
 
 const params: ParametrosProbabilidad = { duracionTotalSeg: 3600, refAtaque: 0.55, refDefensa: 0.55, refRitmo: 55 };
 
@@ -84,6 +84,35 @@ describe("calcularProbabilidad", () => {
     expect(m!.delta).toBeLessThan(-0.15);
     expect(m!.causa).toMatchObject({ tipo: "parcial", equipo: "rival", goles: 4, contexto: { tipo: "exclusion", equipo: "propio" } });
   });
+  it("causa: con dos parciales opuestos en el tramo, gana el del equipo que hace caer la probabilidad", () => {
+    const opuestos: Parcial[] = [
+      { equipo: "rival", goles: 4, inicioSeg: 3300, finSeg: 3360, contexto: [{ tipo: "exclusion", equipo: "propio", segundo: 3305 }] },
+      { equipo: "propio", goles: 5, inicioSeg: 3300, finSeg: 3360, contexto: [] },
+    ];
+    const r = calcularProbabilidad({
+      partidoId: "p1",
+      eventos: eventosRemontada,
+      segundoAhora: 3400,
+      params,
+      exclusiones: [{ equipo: "propio", inicio: 3305, fin: 3425 }],
+      parciales: opuestos,
+    });
+    expect(r.momentoClave!.delta).toBeLessThan(0);
+    expect(r.momentoClave!.causa).toMatchObject({ tipo: "parcial", equipo: "rival", goles: 4 });
+  });
+  it("causa: un parcial solo del equipo contrario no se usa como motivo de una caída", () => {
+    const soloPropio: Parcial[] = [{ equipo: "propio", goles: 5, inicioSeg: 3300, finSeg: 3360, contexto: [] }];
+    const r = calcularProbabilidad({
+      partidoId: "p1",
+      eventos: eventosRemontada,
+      segundoAhora: 3400,
+      params,
+      exclusiones: [{ equipo: "propio", inicio: 3305, fin: 3425 }],
+      parciales: soloPropio,
+    });
+    expect(r.momentoClave!.delta).toBeLessThan(0);
+    expect(r.momentoClave!.causa.tipo).not.toBe("parcial");
+  });
   it("variación: caída grande en los últimos 10 minutos", () => {
     const v = resultadoRemontada.variacion;
     expect(v).not.toBeNull();
@@ -110,5 +139,40 @@ describe("calcularProbabilidad", () => {
     const t0 = performance.now();
     calcularProbabilidad({ partidoId: "p1", eventos: eventosRemontada, segundoAhora: 3599, params, exclusiones: [], parciales: [] });
     expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
+
+/** Media y varianza muestrales de `n` extracciones con semilla fija. */
+function momentos(n: number, muestra: () => number): { media: number; varianza: number } {
+  const xs = Array.from({ length: n }, muestra);
+  const media = xs.reduce((s, x) => s + x, 0) / n;
+  const varianza = xs.reduce((s, x) => s + (x - media) ** 2, 0) / (n - 1);
+  return { media, varianza };
+}
+
+describe("muestreadores", () => {
+  const N = 20000;
+  it.each([
+    [0.5, 0.5],
+    [11, 9],
+    [2, 30],
+  ])("muestraBeta(%s, %s): media y varianza teóricas", (a, b) => {
+    const rng = mulberry32(semillaDe(`beta-${a}-${b}`));
+    const { media, varianza } = momentos(N, () => muestraBeta(a, b, rng));
+    const mediaTeorica = a / (a + b);
+    const varianzaTeorica = (a * b) / ((a + b) ** 2 * (a + b + 1));
+    expect(Math.abs(media - mediaTeorica)).toBeLessThan(0.01);
+    expect(Math.abs(varianza - varianzaTeorica) / varianzaTeorica).toBeLessThan(0.15);
+  });
+  it("muestraBinomial(30, 0.4): media ≈ 12", () => {
+    const rng = mulberry32(semillaDe("binomial"));
+    const { media } = momentos(N, () => muestraBinomial(30, 0.4, rng));
+    expect(Math.abs(media - 12)).toBeLessThan(0.1);
+  });
+  it("muestraBinomial: casos degenerados", () => {
+    const rng = mulberry32(1);
+    expect(muestraBinomial(10, 0, rng)).toBe(0);
+    expect(muestraBinomial(10, 1, rng)).toBe(10);
+    expect(muestraBinomial(0, 0.5, rng)).toBe(0);
   });
 });
