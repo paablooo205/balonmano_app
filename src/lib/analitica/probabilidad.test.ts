@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest";
+import { ev, tiro } from "./fixtures";
+import { calcularProbabilidad, estadoEnSegundo, mulberry32, probabilidadEn, semillaDe, type ParametrosProbabilidad } from "./probabilidad";
+import { parciales } from "./rachas";
+
+const params: ParametrosProbabilidad = { duracionTotalSeg: 3600, refAtaque: 0.55, refDefensa: 0.55, refRitmo: 55 };
+
+describe("probabilidadEn", () => {
+  it("+10 a falta de un minuto: prácticamente ganado", () => {
+    const r = probabilidadEn({ t: 3540, gf: 30, gc: 20, pp: 55, pr: 55, exclusiones: [] }, params, 5000, mulberry32(1));
+    expect(r.pGanar).toBeGreaterThan(0.99);
+  });
+  it("0-0 en el minuto 0 con equipos iguales: simétrico", () => {
+    const r = probabilidadEn({ t: 0, gf: 0, gc: 0, pp: 0, pr: 0, exclusiones: [] }, params, 20000, mulberry32(semillaDe("p1")));
+    const pPerder = 1 - r.pGanar - r.pEmpate;
+    expect(r.pGanar).toBeGreaterThan(0.4);
+    expect(Math.abs(r.pGanar - pPerder)).toBeLessThan(0.03);
+  });
+  it("una exclusión nuestra en curso baja la probabilidad", () => {
+    const base = { t: 3480, gf: 20, gc: 20, pp: 50, pr: 50 };
+    const sin = probabilidadEn({ ...base, exclusiones: [] }, params, 20000, mulberry32(7));
+    const con = probabilidadEn({ ...base, exclusiones: [{ equipo: "propio", inicio: 3470, fin: 3590 }] }, params, 20000, mulberry32(7));
+    expect(con.pGanar).toBeLessThan(sin.pGanar - 0.03);
+  });
+  it("una exclusión que aún no ha ocurrido en t no cuenta", () => {
+    const base = { t: 3480, gf: 20, gc: 20, pp: 50, pr: 50 };
+    const sin = probabilidadEn({ ...base, exclusiones: [] }, params, 5000, mulberry32(7));
+    const futura = probabilidadEn({ ...base, exclusiones: [{ equipo: "propio", inicio: 3500, fin: 3600 }] }, params, 5000, mulberry32(7));
+    expect(futura).toEqual(sin);
+  });
+  it("misma semilla, mismo resultado", () => {
+    const e = { t: 1200, gf: 10, gc: 9, pp: 20, pr: 20, exclusiones: [] };
+    expect(probabilidadEn(e, params, 3000, mulberry32(42))).toEqual(probabilidadEn(e, params, 3000, mulberry32(42)));
+  });
+  it("partido terminado: el marcador decide", () => {
+    expect(probabilidadEn({ t: 3600, gf: 25, gc: 24, pp: 50, pr: 50, exclusiones: [] }, params, 100, mulberry32(1))).toEqual({ pGanar: 1, pEmpate: 0 });
+    expect(probabilidadEn({ t: 3600, gf: 24, gc: 24, pp: 50, pr: 50, exclusiones: [] }, params, 100, mulberry32(1))).toEqual({ pGanar: 0, pEmpate: 1 });
+  });
+});
+
+describe("estadoEnSegundo", () => {
+  it("solo cuenta lo ocurrido hasta t (incluido)", () => {
+    const eventos = [tiro("propio", "gol", { segundo: 60 }), tiro("rival", "parado", { segundo: 120 }), tiro("rival", "gol", { segundo: 121 })];
+    expect(estadoEnSegundo(eventos, 120, [])).toMatchObject({ t: 120, gf: 1, gc: 0, pp: 1, pr: 1 });
+  });
+});
+
+describe("calcularProbabilidad", () => {
+  it("serie: un punto por minuto antes de ahora + el punto actual", () => {
+    const eventos = [
+      tiro("propio", "gol", { segundo: 100 }),
+      tiro("propio", "gol", { segundo: 200 }),
+      tiro("rival", "gol", { segundo: 300 }),
+      ev({ tipo: "perdida", resultado: null, equipo_origen: "propio", segundo: 400 }),
+    ];
+    const r = calcularProbabilidad({ partidoId: "p1", eventos, segundoAhora: 605, params, exclusiones: [], parciales: [] });
+    expect(r.serie).toHaveLength(12);
+    expect(r.serie[0]).toMatchObject({ minuto: 0, segundo: 0 });
+    expect(r.serie.at(-1)).toMatchObject({ segundo: 605, pGanar: r.pGanar });
+  });
+
+  // 20-20 hasta el minuto 55 (el último gol antes del parcial es nuestro, en
+  // el 1200) y un 0-4 del rival en el 56 tras una exclusión nuestra.
+  const eventosRemontada = [
+    ...Array.from({ length: 20 }, (_, i) => tiro("rival", "gol", { segundo: 60 * (i + 1) - 30 })),
+    ...Array.from({ length: 20 }, (_, i) => tiro("propio", "gol", { segundo: 60 * (i + 1) })),
+    ev({ tipo: "exclusion", resultado: null, equipo_origen: "propio", segundo: 3305 }),
+    ...[3310, 3320, 3330, 3340].map((s) => tiro("rival", "gol", { segundo: s })),
+  ];
+  const resultadoRemontada = calcularProbabilidad({
+    partidoId: "p1",
+    eventos: eventosRemontada,
+    segundoAhora: 3400,
+    params,
+    exclusiones: [{ equipo: "propio", inicio: 3305, fin: 3425 }],
+    parciales: parciales(eventosRemontada, [], 30),
+  });
+
+  it("momento clave: el 0-4 del minuto 56 tras nuestra exclusión", () => {
+    const m = resultadoRemontada.momentoClave;
+    expect(m).not.toBeNull();
+    expect(m!.minuto).toBe(56);
+    expect(m!.segundo).toBe(3360);
+    expect(m!.delta).toBeLessThan(-0.15);
+    expect(m!.causa).toMatchObject({ tipo: "parcial", equipo: "rival", goles: 4, contexto: { tipo: "exclusion", equipo: "propio" } });
+  });
+  it("variación: caída grande en los últimos 10 minutos", () => {
+    const v = resultadoRemontada.variacion;
+    expect(v).not.toBeNull();
+    expect(v!.delta).toBeLessThan(-0.3);
+    expect(v!.desdeMinuto).toBeGreaterThanOrEqual(47);
+    expect(v!.desdeMinuto).toBeLessThanOrEqual(55);
+  });
+  it("sin saltos grandes no hay momento clave", () => {
+    const r = calcularProbabilidad({ partidoId: "p1", eventos: [tiro("propio", "gol", { segundo: 100 })], segundoAhora: 300, params, exclusiones: [], parciales: [] });
+    expect(r.momentoClave).toBeNull();
+  });
+  it("la caché no cambia el resultado y se reutiliza", () => {
+    const cache = new Map();
+    const a = calcularProbabilidad({ partidoId: "p1", eventos: eventosRemontada, segundoAhora: 3400, params, exclusiones: [], parciales: [], cache });
+    const tam = cache.size;
+    const b = calcularProbabilidad({ partidoId: "p1", eventos: eventosRemontada, segundoAhora: 3400, params, exclusiones: [], parciales: [], cache });
+    const c = calcularProbabilidad({ partidoId: "p1", eventos: eventosRemontada, segundoAhora: 3400, params, exclusiones: [], parciales: [] });
+    expect(b).toEqual(a);
+    expect(c).toEqual(a);
+    expect(cache.size).toBe(tam);
+  });
+  it("rendimiento: partido completo (60 puntos) en menos de 200 ms", () => {
+    calcularProbabilidad({ partidoId: "calentamiento", eventos: eventosRemontada, segundoAhora: 600, params, exclusiones: [], parciales: [] });
+    const t0 = performance.now();
+    calcularProbabilidad({ partidoId: "p1", eventos: eventosRemontada, segundoAhora: 3599, params, exclusiones: [], parciales: [] });
+    expect(performance.now() - t0).toBeLessThan(200);
+  });
+});
