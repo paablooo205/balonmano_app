@@ -1,7 +1,7 @@
 import type { EventosRow } from "@/types/database";
 import {
   K_EFIC, K_RITMO_MIN, MAX_EFIC_REF, MIN_DELTA_MOMENTO, MIN_DELTA_VARIACION, MIN_EFIC_REF, N_SIM_ACTUAL, N_SIM_SERIE,
-  PENALIZ_INFERIORIDAD, VENTANA_VARIACION_MIN,
+  PENALIZ_INFERIORIDAD, VENTANA_MOMENTO_MIN, VENTANA_VARIACION_MIN,
 } from "./constantes";
 import { estadoEn, type EstadoNumerico, type IntervaloExclusion } from "./numericas";
 import { contarPosesiones } from "./posesiones";
@@ -14,9 +14,9 @@ export type Causa =
   | { tipo: "exclusion" | "tiempo_muerto"; equipo: Equipo }
   | { tipo: "goles" };
 
-/** Mayor salto entre dos puntos consecutivos de la serie. `minuto`: minuto
- * de partido (1-based) en que termina el tramo; `segundo`: segundo exacto del
- * punto final (para situarlo en el gráfico). */
+/** Mayor salto de la serie en una ventana de VENTANA_MOMENTO_MIN puntos.
+ * `minuto`: minuto de partido (1-based) en que termina el tramo; `segundo`:
+ * segundo exacto del punto final (para situarlo en el gráfico). */
 export type MomentoClave = { minuto: number; segundo: number; delta: number; causa: Causa };
 
 export type ParametrosProbabilidad = {
@@ -237,6 +237,26 @@ function causaDelTramo(desde: number, hasta: number, delta: number, eventos: Eve
   return { tipo: "goles" };
 }
 
+/** Momento clave de una serie: el mayor |Δ| entre cada punto i y el punto
+ * max(0, i − VENTANA_MOMENTO_MIN), si llega a MIN_DELTA_MOMENTO. Se sitúa en el
+ * punto i y su causa se busca en todo el tramo (punto inicial, punto i]. */
+export function elegirMomentoClave(serie: PuntoSerie[], eventos: EventosRow[], parciales: Parcial[]): MomentoClave | null {
+  let mejor: { i: number; j: number; delta: number } | null = null;
+  for (let i = 1; i < serie.length; i++) {
+    const j = Math.max(0, i - VENTANA_MOMENTO_MIN);
+    const delta = serie[i].pGanar - serie[j].pGanar;
+    if (Math.abs(delta) >= MIN_DELTA_MOMENTO && (!mejor || Math.abs(delta) > Math.abs(mejor.delta))) mejor = { i, j, delta };
+  }
+  if (!mejor) return null;
+  const { i, j, delta } = mejor;
+  return {
+    minuto: Math.ceil(serie[i].segundo / 60),
+    segundo: serie[i].segundo,
+    delta,
+    causa: causaDelTramo(serie[j].segundo, serie[i].segundo, delta, eventos, parciales),
+  };
+}
+
 /** Probabilidad actual + serie por minuto + momento clave + variación reciente
  * (spec 2a §4). Con `cache`, los puntos cuyo estado no cambió no se recalculan. */
 export function calcularProbabilidad(entrada: EntradaProbabilidad): ResultadoProbabilidad {
@@ -246,18 +266,7 @@ export function calcularProbabilidad(entrada: EntradaProbabilidad): ResultadoPro
   const actual = puntoEn(entrada, ahora, N_SIM_ACTUAL);
   serie.push({ minuto: ahora / 60, segundo: ahora, pGanar: actual.pGanar });
 
-  let momentoClave: MomentoClave | null = null;
-  for (let i = 1; i < serie.length; i++) {
-    const delta = serie[i].pGanar - serie[i - 1].pGanar;
-    if (Math.abs(delta) >= MIN_DELTA_MOMENTO && (!momentoClave || Math.abs(delta) > Math.abs(momentoClave.delta))) {
-      momentoClave = {
-        minuto: Math.ceil(serie[i].segundo / 60),
-        segundo: serie[i].segundo,
-        delta,
-        causa: causaDelTramo(serie[i - 1].segundo, serie[i].segundo, delta, entrada.eventos, entrada.parciales),
-      };
-    }
-  }
+  const momentoClave = elegirMomentoClave(serie, entrada.eventos, entrada.parciales);
 
   let variacion: ResultadoProbabilidad["variacion"] = null;
   const desde = ahora - VENTANA_VARIACION_MIN * 60;

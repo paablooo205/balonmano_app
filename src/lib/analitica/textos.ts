@@ -106,9 +106,10 @@ export const ETIQUETA_FACTOR_ENVIVO: Record<ClaveFactor, string> = {
   sieteMetros: "7 metros",
 };
 
-/** "▼ 24 desde el min. 17" — `delta` en probabilidad (−0.24 → 24 puntos). */
-export function textoVariacion(delta: number, desdeMinuto: number): string {
-  return `${delta < 0 ? "▼" : "▲"} ${Math.round(Math.abs(delta) * 100)} desde el min. ${desdeMinuto}`;
+/** "▼ venía de 71% en el min. 37": de dónde viene la probabilidad actual
+ * (`pActual − delta`), sin cifras de puntos que no se sabe de qué son. */
+export function textoVariacion(pActual: number, delta: number, desdeMinuto: number): string {
+  return `${delta < 0 ? "▼" : "▲"} venía de ${porcentaje(pActual - delta)} en el min. ${desdeMinuto}`;
 }
 
 function textoContexto(c: Contexto): string {

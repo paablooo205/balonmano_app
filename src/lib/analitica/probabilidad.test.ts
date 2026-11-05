@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ev, tiro } from "./fixtures";
-import { calcularProbabilidad, estadoEnSegundo, mulberry32, muestraBeta, muestraBinomial, probabilidadEn, semillaDe, type ParametrosProbabilidad } from "./probabilidad";
+import { calcularProbabilidad, elegirMomentoClave, estadoEnSegundo, mulberry32, muestraBeta, muestraBinomial, probabilidadEn, semillaDe, type ParametrosProbabilidad } from "./probabilidad";
 import { parciales, type Parcial } from "./rachas";
 
 const params: ParametrosProbabilidad = { duracionTotalSeg: 3600, refAtaque: 0.55, refDefensa: 0.55, refRitmo: 55 };
@@ -77,10 +77,12 @@ describe("calcularProbabilidad", () => {
   });
 
   it("momento clave: el 0-4 del minuto 56 tras nuestra exclusión", () => {
+    // Con la ventana de 3 puntos el mayor salto termina en el punto actual
+    // (3400, min. 57), cuyo tramo (3240, 3400] contiene todo el 0-4.
     const m = resultadoRemontada.momentoClave;
     expect(m).not.toBeNull();
-    expect(m!.minuto).toBe(56);
-    expect(m!.segundo).toBe(3360);
+    expect(m!.minuto).toBe(57);
+    expect(m!.segundo).toBe(3400);
     expect(m!.delta).toBeLessThan(-0.15);
     expect(m!.causa).toMatchObject({ tipo: "parcial", equipo: "rival", goles: 4, contexto: { tipo: "exclusion", equipo: "propio" } });
   });
@@ -119,6 +121,27 @@ describe("calcularProbabilidad", () => {
     expect(v!.delta).toBeLessThan(-0.3);
     expect(v!.desdeMinuto).toBeGreaterThanOrEqual(47);
     expect(v!.desdeMinuto).toBeLessThanOrEqual(55);
+  });
+  it("momento clave: un salto suelto temprano pierde ante un desplome mayor repartido en 3 minutos", () => {
+    // Paso a paso, el +0.20 del minuto 2 es el mayor salto entre puntos
+    // consecutivos (los del final son de 0.12); en ventana de 3 minutos, el
+    // desplome del 7 al 10 (−0.36) es el momento.
+    const ps = [0.5, 0.5, 0.7, 0.7, 0.7, 0.7, 0.7, 0.7, 0.58, 0.46, 0.34];
+    const serie = ps.map((pGanar, i) => ({ minuto: i, segundo: i * 60, pGanar }));
+    const eventos = [ev({ tipo: "exclusion", resultado: null, equipo_origen: "propio", segundo: 450 })];
+    const m = elegirMomentoClave(serie, eventos, []);
+    expect(m).not.toBeNull();
+    expect(m!.segundo).toBe(600);
+    expect(m!.minuto).toBe(10);
+    expect(m!.delta).toBeCloseTo(-0.36, 5);
+    // La causa se busca en todo el tramo (420, 600], no solo en el último minuto.
+    expect(m!.causa).toEqual({ tipo: "exclusion", equipo: "propio" });
+  });
+  it("momento clave: en los primeros puntos la ventana compara con el minuto 0", () => {
+    const serie = [0.5, 0.75, 0.75].map((pGanar, i) => ({ minuto: i, segundo: i * 60, pGanar }));
+    const m = elegirMomentoClave(serie, [], []);
+    expect(m).toMatchObject({ segundo: 60, minuto: 1 });
+    expect(m!.delta).toBeCloseTo(0.25, 5);
   });
   it("sin saltos grandes no hay momento clave", () => {
     const r = calcularProbabilidad({ partidoId: "p1", eventos: [tiro("propio", "gol", { segundo: 100 })], segundoAhora: 300, params, exclusiones: [], parciales: [] });

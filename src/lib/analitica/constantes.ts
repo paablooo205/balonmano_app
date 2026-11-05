@@ -72,9 +72,14 @@ export const PENALIZ_INFERIORIDAD = 0.15;
 /** Simulaciones por punto histórico de la serie y para el instante actual. */
 export const N_SIM_SERIE = 2000;
 export const N_SIM_ACTUAL = 5000;
-/** Salto mínimo de probabilidad entre dos puntos para marcar "momento clave". */
+/** Salto mínimo de probabilidad dentro de la ventana para marcar "momento clave". */
 export const MIN_DELTA_MOMENTO = 0.15;
-/** Ventana (minutos) y salto mínimo para mostrar "▼ 24 desde el min. 17". */
+/** Ventana (en puntos de la serie, uno por minuto) del momento clave: cada
+ * punto se compara con el de VENTANA_MOMENTO_MIN puntos antes. Con puntos
+ * consecutivos, un paso suelto ruidoso al principio ganaba a un desplome real
+ * repartido en 2-3 minutos al final. */
+export const VENTANA_MOMENTO_MIN = 3;
+/** Ventana (minutos) y salto mínimo para mostrar "▼ venía de 71% en el min. 37". */
 export const VENTANA_VARIACION_MIN = 10;
 export const MIN_DELTA_VARIACION = 0.1;
 

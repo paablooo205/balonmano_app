@@ -62,8 +62,10 @@ describe("textos", () => {
     expect(ZONA_EN_PALABRAS[6]).toBe("a media altura derecha");
   });
   it("variación y momento clave", () => {
-    expect(textoVariacion(-0.24, 17)).toBe("▼ 24 desde el min. 17");
-    expect(textoVariacion(0.12, 40)).toBe("▲ 12 desde el min. 40");
+    expect(textoVariacion(0.18, -0.53, 37)).toBe("▼ venía de 71% en el min. 37");
+    expect(textoVariacion(0.6, 0.12, 40)).toBe("▲ venía de 48% en el min. 40");
+    // El porcentaje de partida sigue las reglas de `porcentaje` (nunca 0% si no es seguro).
+    expect(textoVariacion(0.3, 0.299, 5)).toBe("▲ venía de 1% en el min. 5");
     expect(
       textoMomento({ minuto: 17, segundo: 1020, delta: -0.2, causa: { tipo: "parcial", equipo: "rival", goles: 4, contexto: { tipo: "exclusion", equipo: "propio", segundo: 990 } } }),
     ).toBe("Min. 17 · parcial 0-4 tras nuestra exclusión");
