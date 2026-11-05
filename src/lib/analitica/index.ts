@@ -75,7 +75,8 @@ function metricasBase(partido: PartidosRow, eventos: EventosRow[], modelos: Mode
 
 const netosNumericas = (n: Metrica<ResumenNumericas>): Metrica<number> => (n.disponible ? n.valor.golesNetosSobreIgualdad : n);
 
-/** `hastaSegundo`: analizar un partido en curso hasta ese segundo (spec 2a §7). */
+/** `hastaSegundo`: analizar un partido en curso hasta ese segundo (spec 2a §7).
+ * Quien llama debe pasar solo los eventos hasta `hastaSegundo`: analizarPartido no los filtra. */
 export type OpcionesAnalisis = { hastaSegundo?: number };
 
 /** Análisis completo de un partido (spec §7). `contexto` = partidos y eventos
@@ -99,13 +100,20 @@ export function analizarPartido(
   };
 
   const base = metricasBase(partido, eventos, modelos);
-  const { calidad, posesiones, xg, porteros } = base;
+  const { calidad, xg, porteros } = base;
   const duracionCompletaSeg = partido.duracion_parte_min * 2 * 60;
   // En curso: todo lo que depende del reloj se mide sobre lo jugado.
   const duracionTotalSeg =
     opciones.hastaSegundo == null ? duracionCompletaSeg : Math.max(0, Math.min(opciones.hastaSegundo, duracionCompletaSeg));
   /** Fracción jugada: escala las referencias "por partido completo". */
   const escala = duracionCompletaSeg > 0 ? duracionTotalSeg / duracionCompletaSeg : 1;
+  // El ritmo es por tiempo: en curso se mide sobre lo jugado (duración en minutos por parte).
+  const posesiones: ResumenPosesiones =
+    duracionTotalSeg === duracionCompletaSeg
+      ? base.posesiones
+      : duracionTotalSeg === 0
+        ? { ...resumirPosesiones(eventos, 0, calidad), ritmo: noDisponible<number>("Aún no se ha jugado tiempo") }
+        : resumirPosesiones(eventos, duracionTotalSeg / 120, calidad);
   const jsonb = partido.estadisticas.eventos ?? [];
 
   const pista: AnalisisPartido["pista"] =

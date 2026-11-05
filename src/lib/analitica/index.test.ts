@@ -163,3 +163,61 @@ describe("analizarPartido con hastaSegundo (partido en curso)", () => {
     expect(completo.numericas.disponible && completo.numericas.valor.porEstado.igualdad.segundos).toBe(3480);
   });
 });
+
+describe("analizarPartido con hastaSegundo: ritmo, bordes e invariante", () => {
+  const otro = partidoFixture({ id: "p0", fecha: "2026-11-01" });
+  const eventosOtro = [60, 120, 180].map((s) => tiro("propio", "gol", { segundo: s, partido_id: "p0" }));
+  const rt = partidoFixture({ id: "rt", fecha: "2026-11-14" });
+  // 5 posesiones propias (tiros) y 5 del rival (tiros, uno fuera para tener tiros rival fuera).
+  const eventosRt = [
+    tiro("propio", "gol", { segundo: 100, partido_id: "rt" }),
+    tiro("rival", "parado", { segundo: 200, partido_id: "rt" }),
+    tiro("propio", "parado", { segundo: 300, partido_id: "rt" }),
+    tiro("rival", "fuera", { segundo: 400, partido_id: "rt" }),
+    tiro("propio", "gol", { segundo: 500, partido_id: "rt" }),
+    tiro("rival", "gol", { segundo: 600, partido_id: "rt" }),
+    tiro("propio", "parado", { segundo: 700, partido_id: "rt" }),
+    tiro("rival", "parado", { segundo: 800, partido_id: "rt" }),
+    tiro("propio", "parado", { segundo: 900, partido_id: "rt" }),
+    tiro("rival", "parado", { segundo: 1000, partido_id: "rt" }),
+  ];
+  const contexto = { partidos: [otro, rt], eventosPorPartido: new Map([["p0", eventosOtro], ["rt", eventosRt]]) };
+
+  it("ritmo sobre lo jugado: con 5 posesiones por equipo en 1800 s es 2·5 = 10 (no la mitad)", () => {
+    const enCurso = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 1800 });
+    expect(enCurso.posesiones.ritmo.disponible && enCurso.posesiones.ritmo.valor).toBeCloseTo(10, 10);
+    // Sin opciones, la misma posesión en 60 min de partido: 5.
+    const completo = analizarPartido(rt, eventosRt, contexto);
+    expect(completo.posesiones.ritmo.disponible && completo.posesiones.ritmo.valor).toBeCloseTo(5, 10);
+  });
+  it("hastaSegundo = 0: ritmo no disponible con motivo propio", () => {
+    const a = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 0 });
+    expect(a.posesiones.ritmo).toEqual({ disponible: false, motivo: "Aún no se ha jugado tiempo" });
+  });
+  it("hastaSegundo = 0: escala 0, sin NaN en factores ni en numericas", () => {
+    const a = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 0 });
+    expect(a.factores.referencia).toBeCloseTo(0, 10);
+    expect(JSON.stringify(a.factores)).not.toContain("NaN");
+    expect(JSON.stringify(a.numericas)).not.toContain("NaN");
+    expect(Number.isFinite(a.factores.real)).toBe(true);
+  });
+  it("hastaSegundo negativo se comporta como 0", () => {
+    const cero = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 0 });
+    const negativo = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: -500 });
+    expect(negativo.factores).toEqual(cero.factores);
+    expect(negativo.numericas).toEqual(cero.numericas);
+    expect(negativo.posesiones.ritmo).toEqual(cero.posesiones.ritmo);
+  });
+  it("hastaSegundo más allá de la duración: idéntico a sin opciones", () => {
+    const completo = analizarPartido(rt, eventosRt, contexto);
+    const pasado = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 99999 });
+    expect(pasado.factores).toEqual(completo.factores);
+    expect(pasado.numericas).toEqual(completo.numericas);
+    expect(pasado.posesiones).toEqual(completo.posesiones);
+  });
+  it("invariante con hastaSegundo = 1800: referencia + Σ factores + residuo = real", () => {
+    const d = analizarPartido(rt, eventosRt, contexto, { hastaSegundo: 1800 }).factores;
+    const suma = d.referencia + d.factores.reduce((s, f) => s + (f.goles.disponible ? f.goles.valor : 0), 0) + d.residuo;
+    expect(suma).toBeCloseTo(d.real, 10);
+  });
+});
