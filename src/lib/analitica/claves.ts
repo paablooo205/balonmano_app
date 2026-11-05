@@ -4,6 +4,7 @@ import {
   DIF_ACIERTO_VIA, DIF_POR_MIN_INFERIORIDAD, EXCLUSIONES_AVISO, FACTOR_PERDIDAS_CLAVE, MAX_CLAVES, MAX_DIF_ROTACION,
   MIN_EVITADOS_PORTERO, MIN_GOLES_MISMA_ZONA, MIN_PERDIDAS_CLAVE, MIN_SEG_INFERIORIDAD_CLAVE, MIN_SEG_SEGUIDOS_ROTACION,
   MIN_TIROS_VIA, MIN_TM_EFECTO, N_ULTIMOS_GOLES_ZONA, NIVEL_CERTEZA, VENTANA_CLAVES_SEG,
+  MIN_ESPERADO_MOSTRADO, MIN_SEG_ESTADO_COSTE, PROPORCION_NEUTRA, REPARTO_ZONA_UNIFORME,
 } from "./constantes";
 import type { ResumenEstado, ResumenNumericas } from "./numericas";
 import type { Intervalo } from "./pista";
@@ -117,7 +118,7 @@ function clavePerdidas(en: EntradaClaves): Clave | null {
   const segundosVentana = Math.min(VENTANA_CLAVES_SEG, en.segundoAhora);
   const esperado = en.refRitmo * (segundosVentana / 3600) * en.refPctPerdidas;
   if (perdidas < MIN_PERDIDAS_CLAVE || perdidas < FACTOR_PERDIDAS_CLAVE * esperado) return null;
-  const normal = esperado < 0.5 ? "menos de 1" : String(Math.round(esperado));
+  const normal = esperado < MIN_ESPERADO_MOSTRADO ? "menos de 1" : String(Math.round(esperado));
   return {
     id: "perdidas",
     tono: "malo",
@@ -168,7 +169,7 @@ function clavesRotacion(en: EntradaClaves): Clave[] {
       cifra: marcador(ventana.gf, ventana.gc),
       cifraEtiqueta: `últimos ${VENTANA_CLAVES_SEG / 60}'`,
       contexto: `Antes iba ${marcador(antes.gf, antes.gc)} · valorar descanso`,
-      certeza: certeza(ventana.gc, ventana.gf + ventana.gc, 0.5),
+      certeza: certeza(ventana.gc, ventana.gf + ventana.gc, PROPORCION_NEUTRA),
       prioridad: 4,
     });
   }
@@ -176,14 +177,16 @@ function clavesRotacion(en: EntradaClaves): Clave[] {
 }
 
 function claveZona(en: EntradaClaves): Clave | null {
+  // Últimos N goles de juego del rival (sin 7 m); los que no tienen zona cuentan
+  // en el denominador pero nunca en la cuenta de una zona.
   const ultimos = en.eventos
-    .filter((e) => esGol(e) && e.equipo_origen === "rival" && !e.es_penalti && e.zona != null)
+    .filter((e) => esGol(e) && e.equipo_origen === "rival" && !e.es_penalti)
     .sort((a, b) => ordenTemporal(b, a))
     .slice(0, N_ULTIMOS_GOLES_ZONA);
   const cuenta = new Map<number, number>();
-  for (const g of ultimos) cuenta.set(g.zona!, (cuenta.get(g.zona!) ?? 0) + 1);
+  for (const g of ultimos) if (g.zona != null) cuenta.set(g.zona, (cuenta.get(g.zona) ?? 0) + 1);
   let mejor: number | null = null;
-  for (const g of ultimos) if (mejor === null || cuenta.get(g.zona!)! > cuenta.get(mejor)!) mejor = g.zona!;
+  for (const g of ultimos) if (g.zona != null && (mejor === null || cuenta.get(g.zona)! > cuenta.get(mejor)!)) mejor = g.zona;
   if (mejor === null || cuenta.get(mejor)! < MIN_GOLES_MISMA_ZONA) return null;
   const k = cuenta.get(mejor)!;
   const portero = nombreDe(en, ultimos.find((g) => g.zona === mejor)!.jugador_id);
@@ -195,7 +198,7 @@ function claveZona(en: EntradaClaves): Clave | null {
     cifra: `${k}/${ultimos.length}`,
     cifraEtiqueta: "últimos goles",
     contexto: portero ? `Avisar a ${portero}` : "Avisar al portero",
-    certeza: certeza(k, ultimos.length, en.repartoZonasRival[mejor] ?? 1 / 9),
+    certeza: certeza(k, ultimos.length, en.repartoZonasRival[mejor] ?? REPARTO_ZONA_UNIFORME),
     prioridad: 2,
   };
 }
@@ -225,7 +228,8 @@ function clavesVia(en: EntradaClaves): Clave[] {
     const goles = tiros.filter((e) => e.resultado === "gol").length;
     const normal = en.tasaPorTipo[via];
     const dif = goles / tiros.length - normal;
-    if (Math.abs(dif) < DIF_ACIERTO_VIA) continue;
+    // Comparado en puntos enteros de porcentaje para evitar errores de coma flotante.
+    if (Math.round(Math.abs(dif) * 100) < Math.round(DIF_ACIERTO_VIA * 100)) continue;
     const bueno = dif > 0;
     resultado.push({
       id: `via:${via}`,
@@ -248,7 +252,7 @@ function claveRacha(en: EntradaClaves): Clave | null {
   if (!parcial || parcial.equipo !== "rival" || !ultimoGol || ultimoGol.equipo_origen !== "rival") return null;
   if (ultimoGol.segundo !== parcial.finSeg || en.tmRestantesPropios <= 0) return null;
   const { n, media } = en.efectoTmTemporada;
-  const coletilla = n >= MIN_TM_EFECTO && redondear(media) !== 0 ? ` · tras nuestros TM: ${conSigno(media)} de media` : "";
+  const coletilla = n >= MIN_TM_EFECTO && redondear(media) >= 1 ?` · tras nuestros TM: ${conSigno(media)} de media` : "";
   return {
     id: "racha_rival",
     tono: "malo",
@@ -265,7 +269,7 @@ function claveRacha(en: EntradaClaves): Clave | null {
 function claveInferioridad(en: EntradaClaves): Clave | null {
   if (!en.numericas.disponible) return null;
   const { inferioridad: inf, igualdad: ig } = en.numericas.valor.porEstado;
-  if (inf.segundos < MIN_SEG_INFERIORIDAD_CLAVE || ig.segundos <= 0) return null;
+  if (inf.segundos < MIN_SEG_INFERIORIDAD_CLAVE || inf.golesContra < 1 || ig.segundos < MIN_SEG_ESTADO_COSTE) return null;
   const porMinuto = (r: ResumenEstado) => (r.golesFavor - r.golesContra) / (r.segundos / 60);
   if (porMinuto(inf) > porMinuto(ig) - DIF_POR_MIN_INFERIORIDAD) return null;
   const golesIgualdad = ig.golesFavor + ig.golesContra;
@@ -277,7 +281,7 @@ function claveInferioridad(en: EntradaClaves): Clave | null {
     cifra: marcador(inf.golesFavor, inf.golesContra),
     cifraEtiqueta: "con uno menos",
     contexto: "Evitar faltas · ajustar defensa",
-    certeza: certeza(inf.golesContra, inf.golesFavor + inf.golesContra, golesIgualdad > 0 ? ig.golesContra / golesIgualdad : 0.5),
+    certeza: certeza(inf.golesContra, inf.golesFavor + inf.golesContra, golesIgualdad > 0 ? ig.golesContra / golesIgualdad : PROPORCION_NEUTRA),
     prioridad: 3,
   };
 }

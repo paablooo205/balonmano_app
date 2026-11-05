@@ -58,6 +58,8 @@ describe("textos", () => {
   it("zonas en palabras (vista desde el lanzador)", () => {
     expect(ZONA_EN_PALABRAS[9]).toBe("abajo a la derecha");
     expect(ZONA_EN_PALABRAS[2]).toBe("arriba al centro");
+    expect(ZONA_EN_PALABRAS[4]).toBe("a media altura izquierda");
+    expect(ZONA_EN_PALABRAS[6]).toBe("a media altura derecha");
   });
   it("variación y momento clave", () => {
     expect(textoVariacion(-0.24, 17)).toBe("▼ 24 desde el min. 17");

@@ -103,3 +103,10 @@ export const DIF_POR_MIN_INFERIORIDAD = 0.5;
 export const MIN_TM_EFECTO = 2;
 /** Exclusiones de un jugador que disparan el aviso (la 3ª es descalificación). */
 export const EXCLUSIONES_AVISO = 2;
+/** Proporción neutra (sin información a favor ni en contra): certeza de rotación
+ * y de inferioridad cuando no hay datos de referencia. */
+export const PROPORCION_NEUTRA = 0.5;
+/** Por debajo de este número de pérdidas esperadas se muestra "menos de 1" en vez de la cifra. */
+export const MIN_ESPERADO_MOSTRADO = 0.5;
+/** Reparto uniforme de goles entre las 9 zonas: referencia cuando falta la de temporada. */
+export const REPARTO_ZONA_UNIFORME = 1 / 9;

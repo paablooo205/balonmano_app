@@ -3,6 +3,9 @@ import { calcularClaves, certeza, cuantilBeta, intervaloCreible, type EntradaCla
 import { ev, tiro } from "./fixtures";
 import type { ResumenEstado, ResumenNumericas } from "./numericas";
 import { disponible, noDisponible } from "./tipos";
+import { VIA, VIAS } from "./textos";
+
+const palabras = (s: string) => s.trim().split(/\s+/).length;
 
 const estado = (o: Partial<ResumenEstado> = {}): ResumenEstado => ({ segundos: 0, golesFavor: 0, golesContra: 0, posesionesPropias: 0, posesionesRival: 0, ...o });
 
@@ -143,5 +146,63 @@ describe("claves", () => {
       porteros: [{ porteroId: "olatz", tirosAPuerta: 12, goles: 4, psxg: 6, evitados: 2, sieteRecibidos: 0, sieteParados: 0 }],
     }));
     expect(claves.map((c) => c.id)).toEqual(["racha_rival", "perdidas", "disciplina:leire", "portero:olatz"]);
+  });
+});
+
+describe("revisión: titulares, zonas, umbrales y certeza", () => {
+  it("titulares de zona y vía tienen ≤ 6 palabras", () => {
+    for (const z of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      const eventos = [300, 500, 700].map((s) => tiro("rival", "gol", { segundo: s, zona: z, jugador_id: "olatz" }));
+      const c = calcularClaves(entrada({ eventos })).find((x) => x.id === `zona:${z}`);
+      expect(c, `zona ${z}`).toBeDefined();
+      expect(palabras(c!.titular), `zona ${z}: ${c!.titular}`).toBeLessThanOrEqual(6);
+    }
+    for (const v of VIAS) {
+      for (const t of [VIA[v].funciona, VIA[v].noEntra]) expect(palabras(t), t).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it("zona: cuenta los últimos 5 goles de juego, sin saltar los que no tienen zona", () => {
+    const g = (segundo: number, zona: number | null) => tiro("rival", "gol", { segundo, zona, jugador_id: "olatz" });
+    const conDos = calcularClaves(entrada({ eventos: [g(300, 9), g(500, 9), g(700, 9), g(800, null), g(900, null)] })).find((x) => x.id === "zona:9")!;
+    expect(conDos).toMatchObject({ cifra: "3/5", titular: "Nos buscan abajo a la derecha" });
+    // Los dos más recientes no tienen zona: los 9 antiguos no deben alcanzarse.
+    const antiguos = [g(200, 9), g(300, 9), g(400, 9), g(500, 1), g(600, null), g(700, null)];
+    expect(ids(entrada({ eventos: antiguos })).some((i) => i.startsWith("zona:"))).toBe(false);
+  });
+
+  it("racha: la coletilla de TM solo aparece con efecto medio de +1 o más", () => {
+    const eventos = [1000, 1050, 1100].map((s) => tiro("rival", "gol", { segundo: s }));
+    const parciales = [{ equipo: "rival" as const, goles: 3, inicioSeg: 1000, finSeg: 1100, contexto: [] }];
+    for (const media of [-1.4, 0.4]) {
+      const c = calcularClaves(entrada({ eventos, parciales, efectoTmTemporada: { n: 3, media } })).find((x) => x.id === "racha_rival")!;
+      expect(c.contexto, `media ${media}`).toBe("Momento de TM");
+    }
+  });
+
+  it("inferioridad exige al menos un gol en contra y 60 s de igualdad", () => {
+    const resumen = (inf: Partial<ResumenEstado>, ig: Partial<ResumenEstado>) =>
+      disponible<ResumenNumericas>({
+        porEstado: {
+          igualdad: estado({ segundos: 900, golesFavor: 6, golesContra: 4, ...ig }),
+          inferioridad: estado({ segundos: 240, golesFavor: 0, golesContra: 3, ...inf }),
+          superioridad: estado(),
+        },
+        costePorExclusion: noDisponible("x"),
+        superioridad: noDisponible("x"),
+        golesNetosSobreIgualdad: noDisponible("x"),
+      });
+    expect(ids(entrada({ numericas: resumen({ golesContra: 0 }, {}) }))).not.toContain("inferioridad");
+    expect(ids(entrada({ numericas: resumen({}, { segundos: 30 }) }))).not.toContain("inferioridad");
+    expect(ids(entrada({ numericas: resumen({}, {}) }))).toContain("inferioridad");
+  });
+});
+
+describe("cuantilBeta interior", () => {
+  it("k=1, n=2 es Beta(2,2): CDF 3x²−2x³", () => {
+    for (const q of [0.1, 0.9]) {
+      const x = cuantilBeta(1, 2, q);
+      expect(3 * x * x - 2 * x * x * x).toBeCloseTo(q, 6);
+    }
   });
 });
