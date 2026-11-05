@@ -56,3 +56,46 @@ export const FECHA_CAPTURA_AMPLIADA = "2026-11-05";
 
 /** Un factor solo protagoniza el titular si mueve al menos este número de goles. */
 export const UMBRAL_FACTOR_DOMINANTE = 0.5;
+
+/* ── Fase 2a: analítica en vivo (spec 2026-11-05 §4-§5) ───────────────── */
+
+/** Minutos "equivalentes" de la referencia de ritmo al estimar el ritmo restante. */
+export const K_RITMO_MIN = 10;
+/** Peso (en posesiones) de la referencia de eficiencia en las Beta de la simulación. */
+export const K_EFIC = 20;
+/** Penalización de eficiencia en inferioridad (y bonus en superioridad). */
+export const PENALIZ_INFERIORIDAD = 0.15;
+/** Simulaciones por punto histórico de la serie y para el instante actual. */
+export const N_SIM_SERIE = 2000;
+export const N_SIM_ACTUAL = 5000;
+/** Salto mínimo de probabilidad entre dos puntos para marcar "momento clave". */
+export const MIN_DELTA_MOMENTO = 0.15;
+/** Ventana (minutos) y salto mínimo para mostrar "▼ 24 desde el min. 17". */
+export const VENTANA_VARIACION_MIN = 10;
+export const MIN_DELTA_VARIACION = 0.1;
+
+/** Claves: ventana reciente, máximo mostrado y nivel del intervalo creíble. */
+export const VENTANA_CLAVES_SEG = 360;
+export const MAX_CLAVES = 4;
+export const NIVEL_CERTEZA = 0.8;
+/** Pérdidas: mínimo absoluto y múltiplo de lo esperado en la ventana. */
+export const MIN_PERDIDAS_CLAVE = 3;
+export const FACTOR_PERDIDAS_CLAVE = 2;
+/** Rotación: segundos seguidos en pista y diferencial máximo en la ventana. */
+export const MIN_SEG_SEGUIDOS_ROTACION = 600;
+export const MAX_DIF_ROTACION = -2;
+/** Zona de portería: últimos goles mirados y mínimo en la misma zona. */
+export const N_ULTIMOS_GOLES_ZONA = 5;
+export const MIN_GOLES_MISMA_ZONA = 3;
+/** Portero: goles evitados mínimos para destacarlo. */
+export const MIN_EVITADOS_PORTERO = 1.5;
+/** Vía de ataque: tiros mínimos de un tipo y diferencia de acierto frente a la temporada. */
+export const MIN_TIROS_VIA = 5;
+export const DIF_ACIERTO_VIA = 0.25;
+/** Inferioridad: segundos mínimos y empeoramiento (goles netos por minuto) frente a igualdad. */
+export const MIN_SEG_INFERIORIDAD_CLAVE = 120;
+export const DIF_POR_MIN_INFERIORIDAD = 0.5;
+/** Tiempos muertos de temporada necesarios para citar su efecto medio. */
+export const MIN_TM_EFECTO = 2;
+/** Exclusiones de un jugador que disparan el aviso (la 3ª es descalificación). */
+export const EXCLUSIONES_AVISO = 2;
