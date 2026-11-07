@@ -66,6 +66,14 @@ export function pistaTrasMovimientos(pista: string[], pares: ParCambio[]): strin
   return [...pista.filter((id) => !salen.has(id)), ...pares.map((p) => p.entra)];
 }
 
+/** Alineación que queda confirmada al aplicar una propuesta con algunos
+ * cambios quitados: cada rechazado deja al que no salió en el sitio del que
+ * no entró. El resto (incluidos excluidos que no se movieron) se mantiene. */
+export function alineacionConfirmada(propuesta: string[], rechazados: ParCambio[]): string[] {
+  const porEntra = new Map(rechazados.map((p) => [p.entra, p.sale]));
+  return propuesta.map((id) => porEntra.get(id) ?? id);
+}
+
 /** Fase que toca tras una acción que cambia la posesión: nuestro tiro o
  * pérdida → defender; tiro del rival o robo nuestro (pérdida del rival) →
  * atacar. El resto no dice nada. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  alineacionConfirmada,
   alternarEnAlineacion,
   aprenderTrasCambio,
   estadoInicialAtaqueDefensa,
@@ -174,5 +175,14 @@ describe("faseContraria", () => {
   it("alterna", () => {
     expect(faseContraria("ataque")).toBe("defensa");
     expect(faseContraria("defensa")).toBe("ataque");
+  });
+});
+
+describe("alineacionConfirmada", () => {
+  it("todo aceptado: la alineación propuesta tal cual (incluidos excluidos)", () => {
+    expect(alineacionConfirmada(["a", "x", "z"], [])).toEqual(["a", "x", "z"]);
+  });
+  it("un cambio rechazado: se queda el que no salió en lugar del que no entró", () => {
+    expect(alineacionConfirmada(["a", "x", "y"], [{ sale: "b", entra: "y" }])).toEqual(["a", "x", "b"]);
   });
 });
