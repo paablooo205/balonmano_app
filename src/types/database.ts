@@ -236,7 +236,22 @@ export type EventoPartido = {
    * jugador (sustituto del excluido). Su entrada se registra con el `segundo`
    * en que acaba la exclusión: hasta entonces espera en "Excluidos". */
   cubre_exclusion?: string;
+  /** Solo en entradas/salidas hechas con el botón de cambio ataque-defensa:
+   * fase a la que se pasa con ese toque. */
+  ataque_defensa?: FaseAtaqueDefensa;
   creado_en: string;
+};
+
+export type FaseAtaqueDefensa = "ataque" | "defensa";
+
+/** Cambios ataque-defensa (opcional, ver spec 2026-11-07). Una alineación
+ * guardada por fase; `propuestas[f] = true` = la alineación `f` viene del
+ * partido anterior y aún no se ha confirmado en este. */
+export type EstadoAtaqueDefensa = {
+  activo: boolean;
+  fase: FaseAtaqueDefensa;
+  alineaciones: { ataque: string[] | null; defensa: string[] | null };
+  propuestas: { ataque: boolean; defensa: boolean };
 };
 
 /** Cronómetro del partido — acumula segundos de la parte en curso, para sobrevivir a recargas/offline. */
@@ -251,6 +266,7 @@ export type CronometroPartido = {
 export type EstadisticasPartido = {
   eventos?: EventoPartido[];
   cronometro?: CronometroPartido;
+  ataqueDefensa?: EstadoAtaqueDefensa;
 };
 
 export type PartidosRow = {
