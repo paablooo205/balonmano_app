@@ -88,10 +88,10 @@ export function BotonCambioFase({
     temporizador.current = null;
   };
   return (
-    <div className={cn("flex shrink-0 gap-1", vertical ? "flex-col" : "items-center")}>
+    <div className={cn("flex shrink-0", vertical ? "flex-col gap-1" : "items-center gap-3")}>
       {/* Móvil apaisado: la fase actual va dentro del botón (no sobra alto). */}
       {!compacto && (
-        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">
           <span className={cn("h-1.5 w-1.5 rounded-full", fase === "ataque" ? "bg-[var(--color-accent)]" : "bg-white")} />
           En {fase}
         </div>
@@ -125,7 +125,7 @@ export function BotonCambioFase({
         className={cn(
           "flex select-none items-center justify-center gap-1.5 rounded-[6px] font-display font-bold uppercase leading-none tracking-[0.04em] transition-colors active:scale-[0.97] disabled:pointer-events-none disabled:opacity-35",
           compacto ? "h-12 text-[17px]" : "h-12 text-[22px]",
-          vertical ? "w-full" : "px-4",
+          vertical ? "w-full" : "min-w-0 flex-1 px-4",
           avisando
             ? "animate-pulse bg-[var(--color-accent)] text-white ring-2 ring-[var(--color-accent)] ring-offset-2 ring-offset-[#0d0d0f] motion-reduce:animate-none"
             : armado
@@ -152,7 +152,8 @@ export function BotonCambioFase({
   );
 }
 
-/** Tira con los cambios propuestos desde el partido anterior: cada uno se
+/** Tira con los cambios propuestos desde el partido anterior (nunca tapa el
+ * botón de fase, que la cierra): cada uno se
  * quita/pone con un toque; "Aplicar" registra los marcados, "Ninguno" olvida
  * la propuesta. */
 export function TiraPropuesta({
@@ -163,6 +164,7 @@ export function TiraPropuesta({
   onAlternar,
   onAplicar,
   onNinguno,
+  className,
 }: {
   fase: FaseAtaqueDefensa;
   pares: (ParCambio & { marcado: boolean })[];
@@ -171,14 +173,17 @@ export function TiraPropuesta({
   onAlternar: (i: number) => void;
   onAplicar: () => void;
   onNinguno: () => void;
+  /** Colocación: flotando sobre las columnas o en el flujo (móvil vertical). */
+  className?: string;
 }) {
   return (
     <div
       role="dialog"
       aria-label={`Propuesta de cambios a ${fase}`}
       className={cn(
-        "absolute inset-x-2 top-2 z-20 flex items-center gap-2 rounded-[10px] border border-[var(--color-accent)] bg-[var(--color-ink)] shadow-[0_8px_24px_rgba(0,0,0,.5)]",
-        compacto ? "p-1.5" : "p-2.5 lg:inset-x-4",
+        "flex items-center gap-2 rounded-[10px] border border-[var(--color-accent)] bg-[var(--color-ink)] shadow-[0_8px_24px_rgba(0,0,0,.5)]",
+        compacto ? "p-1.5" : "p-2.5",
+        className,
       )}
     >
       <div className="min-w-0 flex-1">
@@ -281,7 +286,7 @@ export function EditorAlineaciones({
             <X size={18} />
           </button>
         </div>
-        <div className={cn("grid min-h-0 grid-cols-2 overflow-y-auto overscroll-contain", compacto ? "gap-3 p-2" : "gap-4 p-4")}>
+        <div className={cn("grid min-h-0 overflow-y-auto overscroll-contain", compacto ? "grid-cols-2 gap-3 p-2" : "grid-cols-1 gap-4 p-3 sm:grid-cols-2 sm:p-4")}>
           {(["ataque", "defensa"] as const).map((fase) => {
             const sel = new Set(estado.alineaciones[fase] ?? []);
             const lleno = sel.size >= MAX_EN_PISTA;
@@ -296,7 +301,7 @@ export function EditorAlineaciones({
                     {sel.size}/{MAX_EN_PISTA}
                   </span>
                 </div>
-                <div className={cn("grid gap-1.5", compacto ? "grid-cols-3" : "grid-cols-2")}>
+                <div className={cn("grid gap-1.5", compacto ? "grid-cols-3" : "grid-cols-3 sm:grid-cols-2")}>
                   {jugadores.map((j) => {
                     const on = sel.has(j.id);
                     return (

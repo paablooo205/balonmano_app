@@ -16,7 +16,6 @@ export type SancionesOficial = { amarillas: number; rojas: number; exclusiones: 
 /** Rótulo + dos fichas de oficial. Pulsación larga en una ficha: editor de
  * nombre en línea (Guardar / Escape). */
 export function BloqueCuerpoTecnico({
-  columna = false,
   nombres,
   seleccionado,
   sanciones,
@@ -29,8 +28,6 @@ export function BloqueCuerpoTecnico({
   onGuardarNombre,
   onCancelarEdicion,
 }: {
-  /** Columna estrecha (móvil apaisado): una ficha debajo de otra. */
-  columna?: boolean;
   nombres: [string, string];
   seleccionado: 1 | 2 | null;
   sanciones: [SancionesOficial, SancionesOficial];
@@ -44,22 +41,22 @@ export function BloqueCuerpoTecnico({
   onCancelarEdicion: () => void;
 }) {
   return (
-    <div className="flex shrink-0 flex-col gap-1.5">
-      <div className="flex items-baseline justify-between gap-1 pt-1 text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">
-        <span className="whitespace-nowrap">{compacto ? "Técnicos" : "Cuerpo técnico"}</span>
-      </div>
+    // Fijo al pie de la columna de jugadores: una raya lo separa de la lista.
+    // Móvil apaisado: sin rótulo (cada píxel de alto es para los jugadores);
+    // las fichas "E1"/"E2" ya dicen qué son.
+    <div role="group" aria-label="Cuerpo técnico" className="flex shrink-0 flex-col gap-1.5 border-t border-white/[.08] pt-2">
+      {!compacto && <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">Cuerpo técnico</div>}
       {editando ? (
         <EditorNombre
           key={editando}
           inicial={nombres[editando - 1]}
           n={editando}
-          columna={columna}
           compacto={compacto}
           onGuardar={(nombre) => onGuardarNombre(editando, nombre)}
           onCancelar={onCancelarEdicion}
         />
       ) : (
-        <div className={cn("grid gap-1.5", columna ? "grid-cols-1" : "grid-cols-2")}>
+        <div className="grid grid-cols-2 gap-1.5">
           {([1, 2] as const).map((n) => (
             <ChipOficial
               key={n}
@@ -147,19 +144,27 @@ function ChipOficial({
       style={{ WebkitTouchCallout: "none", touchAction: "manipulation" }}
       className={cn(
         "relative flex h-11 min-w-0 select-none items-center gap-1 overflow-hidden rounded-[6px] border text-left transition-colors active:scale-[0.97] disabled:pointer-events-none disabled:opacity-35",
-        compacto ? "px-1" : "px-1.5",
+        // Móvil apaisado (fichas de ~50px): "E1" encima del nombre.
+        compacto ? "flex-col items-start justify-center gap-0.5 px-1.5" : "px-1.5",
         activo ? "border-white bg-white" : "border-white/[.1] bg-white/[.05]",
       )}
     >
       <span
         className={cn(
-          "stat-number flex h-7 min-w-6 shrink-0 items-center justify-center rounded-[4px] px-0.5 text-[13px] leading-none",
+          "stat-number flex shrink-0 items-center justify-center rounded-[4px] px-0.5 leading-none",
+          compacto ? "h-4 min-w-5 text-[11px]" : "h-7 min-w-6 text-[13px]",
           activo ? "bg-[var(--color-accent)] text-white" : "bg-white/[.1] text-white/80",
         )}
       >
         E{n}
       </span>
-      <span className={cn("min-w-0 flex-1 truncate text-[12px] font-semibold", activo ? "text-[var(--color-ink)]" : "text-white/90")}>
+      <span
+        className={cn(
+          "min-w-0 max-w-full truncate font-semibold",
+          compacto ? "text-[11px] leading-tight" : "flex-1 text-[12px]",
+          activo ? "text-[var(--color-ink)]" : "text-white/90",
+        )}
+      >
         {nombre}
       </span>
       {iconos.length > 0 && (
@@ -187,14 +192,12 @@ function ChipOficial({
 function EditorNombre({
   inicial,
   n,
-  columna,
   compacto,
   onGuardar,
   onCancelar,
 }: {
   inicial: string;
   n: 1 | 2;
-  columna: boolean;
   compacto: boolean;
   onGuardar: (nombre: string) => void;
   onCancelar: () => void;
@@ -206,7 +209,7 @@ function EditorNombre({
   }, []);
   return (
     <form
-      className={cn("flex gap-1", (compacto || columna) && "flex-col")}
+      className={cn("flex gap-1", compacto && "flex-col")}
       onSubmit={(e) => {
         e.preventDefault();
         onGuardar(valor);

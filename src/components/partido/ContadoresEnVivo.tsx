@@ -1196,11 +1196,16 @@ export function ContadoresEnVivo({
       aria-pressed={cambioArmado !== null}
       className={cn(
         claseBotonColumna,
-        // Fila horizontal (móvil vertical, < lg): ancho propio; con w-full
-        // empujaba la página a la derecha (scroll horizontal).
-        compacto ? "w-full flex-none" : "flex-none px-4 lg:w-full",
+        // A la derecha del rótulo "Jugadores" o, en móvil apaisado, en la
+        // barra de estado junto a "Anular": ancho propio (con w-full
+        // empujaba la página a la derecha).
+        "flex-none px-3",
         !jugadorSel && "invisible",
-        cambioArmado ? "bg-[var(--color-accent)] text-white" : "bg-white/[.1] text-white",
+        cambioArmado
+          ? compacto
+            ? "bg-white text-[var(--color-ink)]" // la barra puede estar en rojo (aviso de reloj)
+            : "bg-[var(--color-accent)] text-white"
+          : "bg-white/[.1] text-white",
       )}
     >
       <ArrowLeftRight size={14} /> Cambiar
@@ -1244,7 +1249,7 @@ export function ContadoresEnVivo({
    * banquillo en el hueco (el excluido ya no vuelve). */
   function bloqueJugadores(vertical: boolean) {
     const separar = conRegistroPista && !eligiendoTitulares;
-    const bloqueTecnico = bloqueCuerpoTecnico(vertical);
+    const bloqueTecnico = bloqueCuerpoTecnico();
     // Excluidos: quien ocupa el hueco de cada exclusión en curso (el excluido
     // o su sustituto), ordenados por la que antes acaba. No cuentan en pista.
     const excluidosLista = huecosExclusion
@@ -1252,19 +1257,31 @@ export function ContadoresEnVivo({
       .filter((j): j is JugadoresRow => !!j);
     const enPistaLista = jugadores.filter((j) => seccionDe(j.id) === "pista");
     const banquillo = jugadores.filter((j) => seccionDe(j.id) === "banquillo");
+    // Rótulo de sección siempre en su propia línea; el interruptor (si lo hay)
+    // alineado a su derecha. Móvil apaisado (columna de 112px): debajo.
     const rotulo = (texto: string, n: number, extra?: React.ReactNode) => (
       <div
         className={cn(
           "flex shrink-0 justify-between gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-white/60",
-          // Móvil apaisado (columna de 112px): el interruptor va en su propia línea.
           compacto && extra ? "flex-col items-stretch gap-0" : "items-center",
-          vertical ? "pt-1" : "self-center px-1",
+          extra ? "min-h-11" : vertical ? "pt-1" : "pt-0.5",
         )}
       >
         <span className="whitespace-nowrap">
           {texto} <span className="stat-number text-white/80">{n}</span>
         </span>
         {extra}
+      </div>
+    );
+    // Móvil vertical: "En pista" (y excluidos) en rejilla — se ven todos sin
+    // desplazar —; banquillo y la lista sin separar, en dos filas con scroll
+    // horizontal para no alargar la página.
+    const rejilla = (lista: JugadoresRow[], banq: boolean) => (
+      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4">{lista.map((j) => chip(j, banq))}</div>
+    );
+    const tira = (lista: JugadoresRow[], banq: boolean) => (
+      <div className="-mx-3 grid auto-cols-[minmax(150px,1fr)] grid-flow-col grid-rows-2 gap-1.5 overflow-x-auto overscroll-x-contain px-3 pb-0.5 [scrollbar-width:none] md:auto-cols-[minmax(170px,1fr)]">
+        {lista.map((j) => chip(j, banq))}
       </div>
     );
     // Interruptor de ataque-defensa en el rótulo "En pista"; encendido, el
@@ -1287,51 +1304,75 @@ export function ContadoresEnVivo({
         }}
       />
     );
-    return (
-      <div className={cn("flex min-h-0 flex-col gap-2", vertical && "h-full")}>
+    const titulo = (
+      <span className="truncate text-[11px] font-bold uppercase tracking-[0.12em] text-white/60">
+        {eligiendoTitulares ? "Titulares" : "Jugadores"}
+      </span>
+    );
+    // Cabecera de la columna: rótulo + "Cambiar" en una sola fila de 44px
+    // (antes, en columna, el hueco invisible de "Cambiar" dejaba un vacío).
+    // En móvil apaisado ni eso: "Cambiar" va en la barra de estado, junto a
+    // "Anular", y la columna de 112px queda entera para la lista.
+    const cabeceraLista =
+      eligiendoTitulares || !conRegistroPista ? (
         <div className={cn("flex gap-2", vertical ? "flex-col" : "items-center justify-between")}>
-          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/60">
-            {eligiendoTitulares ? "Titulares" : "Jugadores"}
-          </span>
+          {titulo}
           {controlesPista}
         </div>
-        {botonFase}
-        <div
-          className={cn(
-            "flex gap-1.5",
-            vertical ? "min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pr-0.5" : "overflow-x-auto pb-0.5",
-          )}
-        >
-          {separar ? (
-            <>
-              {excluidosLista.length > 0 && rotulo("Excluidos", excluidosLista.length)}
-              {excluidosLista.map((j) => chip(j, false))}
-              {rotulo("En pista", enPistaLista.length, interruptorAD)}
-              {enPistaLista.map((j) => chip(j, false))}
-              {rotulo("Banquillo", banquillo.length)}
-              {banquillo.map((j) => chip(j, true))}
-              {vertical && bloqueTecnico}
-            </>
-          ) : (
-            <>
-              {jugadores.map((j) => chip(j, false))}
-              {vertical && bloqueTecnico}
-            </>
-          )}
+      ) : compacto ? null : (
+        <div className="flex h-11 shrink-0 items-center justify-between gap-2">
+          {titulo}
+          {controlesPista}
         </div>
-        {!vertical && bloqueTecnico}
+      );
+    return (
+      <div className={cn("flex min-h-0 flex-col", vertical ? "h-full gap-2" : "gap-2.5")}>
+        {cabeceraLista}
+        {botonFase}
+        {!vertical && tiraPropuestaEn("")}
+        {vertical ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5">
+            {separar ? (
+              <>
+                {excluidosLista.length > 0 && rotulo("Excluidos", excluidosLista.length)}
+                {excluidosLista.map((j) => chip(j, false))}
+                {rotulo("En pista", enPistaLista.length, interruptorAD)}
+                {enPistaLista.map((j) => chip(j, false))}
+                {rotulo("Banquillo", banquillo.length)}
+                {banquillo.map((j) => chip(j, true))}
+              </>
+            ) : (
+              jugadores.map((j) => chip(j, false))
+            )}
+          </div>
+        ) : separar ? (
+          <div className="flex flex-col gap-1.5">
+            {excluidosLista.length > 0 && (
+              <>
+                {rotulo("Excluidos", excluidosLista.length)}
+                {rejilla(excluidosLista, false)}
+              </>
+            )}
+            {rotulo("En pista", enPistaLista.length, interruptorAD)}
+            {rejilla(enPistaLista, false)}
+            <div className="mt-1">{rotulo("Banquillo", banquillo.length)}</div>
+            {tira(banquillo, true)}
+          </div>
+        ) : (
+          tira(jugadores, false)
+        )}
+        {bloqueTecnico}
       </div>
     );
   }
 
-  /** Cuerpo técnico: al final de la lista con scroll propio (en columna no
-   * se le quita alto a los jugadores, que se usan mucho más) o, en la fila
-   * horizontal del móvil vertical, debajo de ella. */
-  function bloqueCuerpoTecnico(vertical: boolean) {
+  /** Cuerpo técnico: fijo al pie de la columna de jugadores, fuera de la
+   * lista con scroll — siempre a la vista sin desplazar, en una sola fila
+   * de 44px (dos fichas) para no quitar casi alto a los jugadores. */
+  function bloqueCuerpoTecnico() {
     if (eligiendoTitulares) return null;
     return (
       <BloqueCuerpoTecnico
-        columna={vertical && compacto}
         nombres={nombresOficiales}
         seleccionado={oficialSel}
         sanciones={[sancionesOficial(1), sancionesOficial(2)]}
@@ -1555,6 +1596,7 @@ export function ContadoresEnVivo({
           {avisoReloj ?? statusHint}
         </div>
       </div>
+      {conRegistroPista && !eligiendoTitulares && controlesPista}
       {botonAnular}
     </div>
   ) : (
@@ -1843,10 +1885,15 @@ export function ContadoresEnVivo({
     />
   );
 
-  // Ataque-defensa: tira de propuesta (sobre las columnas, sin mover nada) y
-  // editor de alineaciones (pulsación larga en "⇄").
-  const tiraPropuestaEl = adActivo && tiraPropuesta && (
+  // Ataque-defensa: tira de propuesta y editor de alineaciones (pulsación
+  // larga en "⇄"). La tira flota sobre las columnas de portería y acciones
+  // (pantalla fija), sin tapar la de jugadores ni el botón de fase que la
+  // cierra; en móvil vertical va en el flujo, justo debajo de ese botón.
+  const tiraPropuestaEn = (className: string) =>
+    adActivo &&
+    tiraPropuesta && (
     <TiraPropuesta
+      className={className}
       fase={tiraPropuesta.fase}
       pares={tiraPropuesta.pares}
       etiqueta={etiquetaJugador}
@@ -1897,7 +1944,8 @@ export function ContadoresEnVivo({
         {selectorCumpleEl}
         <div className="shrink-0">{barraEstado}</div>
         <div className="relative grid min-h-0 flex-1 grid-cols-[112px_minmax(0,1fr)_minmax(0,250px)_132px] grid-rows-[minmax(0,1fr)] gap-2.5 p-2">
-          {tiraPropuestaEl}
+          {/* 8px de padding + 112px de columna + 10px de hueco. */}
+          {tiraPropuestaEn("absolute left-[130px] right-2 top-2 z-20")}
           <div className="min-h-0">{bloqueJugadores(true)}</div>
           <div className="min-h-0">{bloqueZona(true)}</div>
           <div className="min-h-0">{accionesCompacto}</div>
@@ -1927,7 +1975,8 @@ export function ContadoresEnVivo({
           Por debajo de `lg` (móvil en vertical) no cabe todo: se apila y la
           página hace scroll, como antes. */}
       <div className="relative flex flex-col gap-4 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[210px_minmax(0,1fr)_minmax(300px,330px)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:p-4">
-        {tiraPropuestaEl}
+        {/* 16px de padding + 210px de columna + 16px de hueco. */}
+        <div className="hidden lg:contents">{tiraPropuestaEn("absolute left-[242px] right-4 top-4 z-20")}</div>
         <div className="lg:hidden">{bloqueJugadores(false)}</div>
         <div className="hidden min-h-0 lg:block">{bloqueJugadores(true)}</div>
 
@@ -2077,6 +2126,9 @@ function ChipJugador({
   onClick: () => void;
 }) {
   const excluido = exclusionRestante !== null;
+  // "por Oscar" junto a la cuenta atrás si cabe; si no (fichas estrechas),
+  // baja a una tercera línea y la tarjeta crece lo justo — nunca se corta.
+  const conPor = excluido && !!exclusionPor;
   const textoGoles = goles > 0 ? `${goles} gol${goles === 1 ? "" : "es"}` : null;
   // Con tiempo de pista, la segunda línea es "tiempo · goles" (o "· PO"); en
   // móvil apaisado solo el tiempo, no cabe más.
@@ -2114,15 +2166,17 @@ function ChipJugador({
       onClick={onClick}
       aria-pressed={activo}
       className={cn(
-        "relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-[6px] border text-left transition-colors active:scale-[0.97] lg:w-full",
-        compacto ? "h-11 w-full gap-1.5 py-1 pl-1 pr-2" : "h-14 gap-2.5 py-1.5 pl-1.5 pr-3.5 lg:h-12",
+        "relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-[6px] border text-left transition-colors active:scale-[0.97] w-full min-w-0",
+        compacto
+          ? cn("w-full gap-1.5 py-1 pl-1 pr-2", conPor ? "min-h-11" : "h-11")
+          : cn("gap-2.5 py-1.5 pl-1.5 pr-3.5", conPor ? "min-h-14 lg:min-h-12" : "h-14 lg:h-12"),
         activo ? "border-white bg-white" : banquillo ? "border-dashed border-white/[.14] bg-transparent opacity-70" : "border-white/[.1] bg-white/[.05]",
         temblando && "animate-temblor ring-2 ring-[var(--color-accent)] ring-offset-2 ring-offset-[#0d0d0f] motion-reduce:animate-none",
       )}
     >
       <span
         className={cn(
-          "stat-number flex h-full shrink-0 items-center justify-center rounded-[4px] px-1 leading-none",
+          "stat-number flex shrink-0 items-center justify-center self-stretch rounded-[4px] px-1 leading-none",
           compacto ? "min-w-8 text-lg" : "min-w-10 text-[22px] lg:min-w-9 lg:text-xl",
           activo
             ? "bg-[var(--color-accent)] text-white"
@@ -2150,7 +2204,7 @@ function ChipJugador({
           {nombre}
         </span>
         {(!compacto || excluido || tiempo) && (
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className={cn("flex min-w-0 items-center gap-1.5", conPor && "flex-wrap gap-y-0.5")}>
             {/* Tiempo de pista: punto verde + mm:ss en pista; minutos jugados en el banquillo. */}
             {tiempo && !excluido && (
               <span
@@ -2168,7 +2222,7 @@ function ChipJugador({
                 className={cn(
                   "truncate text-[11px] font-semibold uppercase tracking-[0.06em]",
                   excluido
-                    ? "stat-number w-fit rounded-[3px] bg-[var(--color-accent)] px-1 text-[12px] tracking-normal text-white"
+                    ? "stat-number w-fit shrink-0 rounded-[3px] bg-[var(--color-accent)] px-1 text-[12px] tracking-normal text-white"
                     : activo
                       ? "text-[var(--color-ink)]/60"
                       : portero
