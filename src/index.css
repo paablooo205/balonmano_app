@@ -7,6 +7,10 @@
 @import "@fontsource/archivo/600.css";
 @import "@fontsource/archivo/700.css";
 
+/* Monitor grande (≥ 1800×1000): la pantalla de registro en vivo agranda
+   botones y fichas para que no queden diminutos junto a la portería. */
+@custom-variant grande (@media (min-width: 1800px) and (min-height: 1000px));
+
 @theme {
   --color-bg: #f2f0ee;
   --color-card: #ffffff;

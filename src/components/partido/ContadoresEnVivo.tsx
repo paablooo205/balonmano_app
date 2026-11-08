@@ -1122,10 +1122,9 @@ export function ContadoresEnVivo({
   const corriendo = !!cronometro?.corriendo;
   const estado = finalizado ? "Finalizado" : corriendo ? "En juego" : toquesDesc.length > 0 ? "Pausado" : "Sin empezar";
 
-  // Aviso cuando se apunta con el reloj parado: en partidos reales, la 2ª
-  // parte se quedó en pausa tras el auto-stop del descanso y todo lo
-  // registrado cayó en el minuto 31 (o sin minuto si no se inició). No se
-  // arranca solo — las pausas (tiempo muerto) son legítimas —, solo se avisa.
+  // Reloj parado: no se arranca solo — las pausas (tiempo muerto) son
+  // legítimas. Lo avisan el reloj en rojo y "Pausado"/"Sin empezar" del
+  // marcador (antes, además, una banda roja a todo el ancho que robaba alto).
   const minutoAhora = minutoActual(cronometro, duracionParteMin);
 
   // Exclusiones de 2' en curso, con la cuenta atrás en reloj de partido (se
@@ -1187,12 +1186,6 @@ export function ContadoresEnVivo({
   const seccionDe = (jugadorId: string): "excluidos" | "pista" | "banquillo" =>
     huecoDe(jugadorId) ? "excluidos" : enPista.has(jugadorId) ? "pista" : "banquillo";
 
-  const avisoReloj =
-    finalizado || corriendo
-      ? null
-      : minutoAhora === null
-        ? "Reloj sin iniciar — las acciones se guardan sin minuto"
-        : `Reloj parado — todo se apunta en el minuto ${minutoAhora}`;
   /** Reloj en pausa con el partido ya empezado: los dígitos pasan a rojo. */
   const relojParado = !finalizado && !corriendo && minutoAhora !== null;
 
@@ -1531,7 +1524,7 @@ export function ContadoresEnVivo({
       disabled={finalizado || conOficial}
       aria-pressed={sietePendiente}
       className={cn(
-        "flex h-11 items-center justify-center rounded-[6px] border text-[12px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-35",
+        "flex h-11 items-center justify-center rounded-[6px] border text-[12px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-35 grande:h-14 grande:text-[14px]",
         sietePendiente
           ? "border-[var(--color-accent)] bg-[var(--color-accent)] text-white"
           : "border-white/[.1] bg-white/[.05] text-white/70",
@@ -1651,12 +1644,11 @@ export function ContadoresEnVivo({
     </div>
   );
 
-  // Barra fija bajo el marcador: qué hay seleccionado, el paso siguiente y
-  // "Anular". El aviso de reloj parado va aquí, a ancho completo y en rojo —
-  // solo aviso: el botón para reanudar es el del marcador (en rojo mientras
-  // está parado), no se duplica. No arranca solo: un tiempo muerto es una
-  // pausa legítima. En móvil apaisado, aviso y estado comparten una sola
-  // fila para no robar alto.
+  // Barra bajo el marcador: qué hay seleccionado, el paso siguiente y
+  // "Anular" (y "Cambiar" en móvil apaisado). Solo existe donde el marcador
+  // no tiene sitio para el estado: móvil y tablet en vertical, y móvil
+  // apaisado. En `lg:` el estado vive en la franja del marcador y la barra
+  // no se pinta (ni siquiera como franja vacía).
   const botonAnular = (
     <button
       onClick={anular}
@@ -1667,26 +1659,17 @@ export function ContadoresEnVivo({
     </button>
   );
   const barraEstado = compacto ? (
-    <div className={cn("flex items-center gap-2 px-3 py-1", avisoReloj ? "bg-[var(--color-accent)]" : "border-b border-white/[.09] bg-[#0d0d0f]")}>
+    <div className="flex items-center gap-2 border-b border-white/[.09] bg-[#0d0d0f] px-3 py-1">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-semibold text-white">{statusMain}</div>
-        <div className={cn("truncate text-[11px] font-semibold uppercase tracking-[0.04em]", avisoReloj ? "text-white" : "text-white/60")}>
-          {avisoReloj ?? statusHint}
-        </div>
+        <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60">{statusHint}</div>
       </div>
       {conRegistroPista && !eligiendoTitulares && controlesPista}
       {botonAnular}
     </div>
   ) : (
-    <div className="border-b border-white/[.09] bg-[#0d0d0f]">
-      {avisoReloj && (
-        <div role="status" className="bg-[var(--color-accent)] px-4 py-2.5 text-center text-[14px] font-bold uppercase tracking-[0.04em] text-white">
-          {avisoReloj}
-        </div>
-      )}
-      {/* En `lg:` el estado vive en la franja del marcador (ver `cabecera`)
-          para no gastar alto de la pantalla fija. */}
-      <div className="flex items-center gap-2 px-4 py-1.5 lg:hidden">
+    <div className="border-b border-white/[.09] bg-[#0d0d0f] lg:hidden">
+      <div className="flex items-center gap-2 px-4 py-1.5">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-semibold text-white">{statusMain}</div>
           <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">{statusHint}</div>
@@ -1796,6 +1779,8 @@ export function ContadoresEnVivo({
   /** Marcador + reloj + controles en una sola franja (pantalla fija: cada
    * píxel de alto cuenta). Mismos controles que antes, en el mismo orden.
    *
+   * En pantalla fija (`lg:`) poco alta, marcador y reloj algo más pequeños:
+   * el alto que ahorran va a la lista de jugadores y a la portería.
    * Nada se solapa a ningún ancho (360–1600 px): el marcador tiene un ancho
    * mínimo y los controles nunca encogen, así que si no caben pasan a otra
    * fila (`flex-wrap`) en vez de montarse encima. Por tramos:
@@ -1810,7 +1795,7 @@ export function ContadoresEnVivo({
     <div
       className={cn(
         "flex shrink-0 items-center border-b border-white/[.09] bg-[var(--color-ink)]",
-        compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2",
+        compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2 lg:py-1.5",
       )}
     >
       <button onClick={onBack} aria-label="Volver a Partido" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-white/60 hover:text-white/80">
@@ -1830,7 +1815,7 @@ export function ContadoresEnVivo({
       <div className={cn("flex flex-1 items-center justify-center gap-2 sm:gap-3 md:gap-5", compacto ? "min-w-[180px]" : "min-w-[230px]")}>
         <div className="min-w-0 text-right">
           <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] sm:tracking-[0.08em]">{equipoNombre ?? "Nosotros"}</div>
-          <div className={cn("stat-number leading-none text-white", compacto ? "text-[34px]" : "text-[56px]")}>{golesFavor(eventos)}</div>
+          <div className={cn("stat-number leading-none text-white", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[40px]")}>{golesFavor(eventos)}</div>
           {/* Cuenta atrás de las exclusiones en curso, justo bajo nuestros goles. */}
           {excluidos.length > 0 && (
             <div className="mt-1 flex flex-wrap justify-end gap-1">
@@ -1853,7 +1838,7 @@ export function ContadoresEnVivo({
           <div
             className={cn(
               "stat-number leading-none tracking-[0.04em]",
-              compacto ? "text-2xl" : "text-[38px]",
+              compacto ? "text-2xl" : "text-[38px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[34px] lg:[@media(max-height:640px)]:text-[30px]",
               relojParado ? "text-[var(--color-accent)]" : "text-white",
             )}
           >
@@ -1867,7 +1852,7 @@ export function ContadoresEnVivo({
         </div>
         <div className="min-w-0 text-left">
           <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60 sm:tracking-[0.08em]">{partido.rival}</div>
-          <div className={cn("stat-number leading-none text-white/60", compacto ? "text-[34px]" : "text-[56px]")}>{golesContra(eventos)}</div>
+          <div className={cn("stat-number leading-none text-white/60", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[40px]")}>{golesContra(eventos)}</div>
           {/* Cuenta atrás de las exclusiones del rival, bajo sus goles. */}
           {excluidosRival.length > 0 && (
             <div className="mt-1 flex flex-wrap justify-start gap-1">
@@ -2049,33 +2034,44 @@ export function ContadoresEnVivo({
       {preguntaFaseEl}
       {/* Sticky: en el layout con scroll (móvil en vertical) la barra de
           estado/aviso se queda arriba; en pantalla fija ya no se mueve nada. */}
-      <div className="sticky top-0 z-10 shrink-0">{barraEstado}</div>
+      <div className="sticky top-0 z-10 shrink-0 lg:hidden">{barraEstado}</div>
 
       {/* Tablet/ordenador (`lg:`): pantalla fija a 3 columnas — jugadores |
-          portería + origen + estadísticas | botones + cronología. Nada
-          obliga a hacer scroll para registrar: solo la lista de jugadores y
-          la cronología se desplazan dentro de su columna si son largas.
-          Por debajo de `lg` (móvil en vertical) no cabe todo: se apila y la
-          página hace scroll, como antes. */}
-      <div className="relative flex flex-col gap-4 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[210px_minmax(0,1fr)_minmax(300px,330px)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:p-4">
-        {/* 16px de padding + 210px de columna + 16px de hueco. */}
-        <div className="hidden lg:contents">{tiraPropuestaEn("absolute left-[242px] right-4 top-4 z-20")}</div>
+          portería + estadísticas | botones + cronología. Nada obliga a hacer
+          scroll de página para registrar: la lista de jugadores y la
+          cronología se desplazan dentro de su columna si son largas (y la
+          columna de botones, solo si la pantalla es muy baja).
+          Columnas laterales proporcionales al ancho (`--col-jug`/`--col-acc`,
+          con mínimo y tope) para que la central no quede medio vacía en
+          pantallas anchas. Por debajo de `lg` (móvil en vertical) no cabe
+          todo: se apila y la página hace scroll, como antes. */}
+      <div
+        className="relative flex flex-col gap-4 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[var(--col-jug)_minmax(0,1fr)_var(--col-acc)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:px-4 lg:py-3 lg:[@media(max-height:640px)]:py-2"
+        style={{ "--col-jug": "clamp(210px, 15vw, 380px)", "--col-acc": "clamp(300px, 21vw, 480px)" } as React.CSSProperties}
+      >
+        {/* 16px de padding + columna de jugadores + 16px de hueco. */}
+        <div className="hidden lg:contents">{tiraPropuestaEn("absolute left-[calc(var(--col-jug)+2rem)] right-4 top-3 z-20")}</div>
         <div className="lg:hidden">{bloqueJugadores(false)}</div>
         <div className="hidden min-h-0 lg:block">{bloqueJugadores(true)}</div>
 
-        {/* Columna central: portería (se ajusta al alto que quede) y, debajo,
-            las estadísticas del jugador seleccionado en una franja. */}
-        <div className="flex min-h-0 flex-col gap-3">
-          <div className="lg:min-h-0 lg:flex-1">
-            <div className="lg:hidden">{bloqueZona(false)}</div>
-            <div className="hidden h-full lg:block">{bloqueZona(true)}</div>
+        {/* Columna central: la portería se queda todo el sitio que pueda.
+            Si la columna es alta, estadísticas debajo en una franja; si es
+            apaisada (≥ 3:2, p. ej. portátil a 150 % o 1920×826), a su
+            derecha en una columna estrecha — debajo le quitarían alto, y es
+            el alto lo que limita el tamaño de la portería. */}
+        <div className="min-h-0 lg:[container-type:size]">
+          <div className="flex h-full flex-col gap-3 lg:mx-auto lg:max-w-[1600px] [@container(min-aspect-ratio:3/2)]:flex-row [@container(min-aspect-ratio:3/2)]:items-end [@container(min-aspect-ratio:3/2)]:gap-4">
+            <div className="lg:min-h-0 lg:min-w-0 lg:flex-1 [@container(min-aspect-ratio:3/2)]:self-stretch">
+              <div className="lg:hidden">{bloqueZona(false)}</div>
+              <div className="hidden h-full lg:block">{bloqueZona(true)}</div>
+            </div>
+            <div className="shrink-0 [@container(min-aspect-ratio:3/2)]:w-[clamp(240px,28%,320px)]">{panelStats}</div>
           </div>
-          <div className="shrink-0">{panelStats}</div>
         </div>
 
-        <div className="flex min-h-0 flex-col gap-4">
+        <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain">
           <div className="shrink-0">{accionesBlock}</div>
-          <div className="border-t border-white/[.07] pt-3 lg:min-h-0 lg:flex-1">
+          <div className="border-t border-white/[.07] pt-3 lg:min-h-[180px] lg:flex-1">
             <div className="lg:hidden">{bloqueCronologia(false)}</div>
             <div className="hidden h-full lg:block">{bloqueCronologia(true)}</div>
           </div>
@@ -2116,8 +2112,8 @@ function GrupoBotones({
   const colsClass = cols === 2 ? "grid-cols-2" : cols === 3 ? "grid-cols-3" : "grid-cols-4";
   return (
     <div>
-      <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-white/60">{titulo}</div>
-      <div className={cn("grid gap-1.5", colsClass)}>{children}</div>
+      <div className="mb-1 text-[11px] font-bold uppercase tracking-[0.12em] text-white/60 grande:mb-1.5 grande:text-[12px]">{titulo}</div>
+      <div className={cn("grid gap-1.5 grande:gap-2", colsClass)}>{children}</div>
     </div>
   );
 }
@@ -2144,14 +2140,14 @@ function BotonAccion({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "flex h-11 flex-col items-center justify-center gap-0.5 rounded-[6px] border px-1 text-center transition-colors active:scale-[0.96] disabled:opacity-35 disabled:pointer-events-none",
+        "flex h-11 flex-col items-center justify-center gap-0.5 rounded-[6px] border px-1 text-center transition-colors active:scale-[0.96] disabled:opacity-35 disabled:pointer-events-none grande:h-14 grande:gap-1",
         armado ? "border-[var(--color-accent)] bg-[var(--color-accent)]/20" : "border-white/[.1] bg-white/[.05]",
         // Al final: lo que pasa el llamante (p. ej. un borde) prevalece sobre el por defecto.
         className,
       )}
     >
-      <span className="text-[11px] font-medium leading-[1.1] text-white/90">{label}</span>
-      <span className="stat-number text-[15px] leading-none" style={{ color }}>
+      <span className="text-[11px] font-medium leading-[1.1] text-white/90 grande:text-[13px]">{label}</span>
+      <span className="stat-number text-[15px] leading-none grande:text-[19px]" style={{ color }}>
         {count}
       </span>
     </button>
@@ -2252,7 +2248,7 @@ function ChipJugador({
         "relative flex shrink-0 items-center overflow-hidden whitespace-nowrap rounded-[6px] border text-left transition-colors active:scale-[0.97] w-full min-w-0",
         compacto
           ? cn("w-full gap-1.5 py-1 pl-1 pr-2", conPor ? "min-h-11" : "h-11")
-          : cn("gap-2.5 py-1.5 pl-1.5 pr-3.5", conPor ? "min-h-14 lg:min-h-12" : "h-14 lg:h-12"),
+          : cn("gap-2.5 py-1.5 pl-1.5 pr-3.5", conPor ? "min-h-14 lg:min-h-12 grande:min-h-14" : "h-14 lg:h-12 grande:h-14"),
         activo ? "border-white bg-white" : banquillo ? "border-dashed border-white/[.14] bg-transparent opacity-70" : "border-white/[.1] bg-white/[.05]",
         temblando && "animate-temblor ring-2 ring-[var(--color-accent)] ring-offset-2 ring-offset-[#0d0d0f] motion-reduce:animate-none",
       )}
@@ -2260,7 +2256,7 @@ function ChipJugador({
       <span
         className={cn(
           "stat-number flex shrink-0 items-center justify-center self-stretch rounded-[4px] px-1 leading-none",
-          compacto ? "min-w-8 text-lg" : "min-w-10 text-[22px] lg:min-w-9 lg:text-xl",
+          compacto ? "min-w-8 text-lg" : "min-w-10 text-[22px] lg:min-w-9 lg:text-xl grande:min-w-11 grande:text-[24px]",
           activo
             ? "bg-[var(--color-accent)] text-white"
             : portero
@@ -2283,7 +2279,7 @@ function ChipJugador({
       )}
       <span className="flex min-w-0 flex-col leading-tight">
         {/* Solo el nombre deja hueco a las tarjetitas de la esquina; la segunda línea (tiempo, exclusión) usa el ancho completo. */}
-        <span className={cn("truncate text-[13px] font-semibold", activo ? "text-[var(--color-ink)]" : "text-white/90")} style={{ paddingRight: iconosSancion.length > 0 ? 16 + (iconosSancion.length - 1) * 6 : 0 }}>
+        <span className={cn("truncate text-[13px] font-semibold grande:text-[15px]", activo ? "text-[var(--color-ink)]" : "text-white/90")} style={{ paddingRight: iconosSancion.length > 0 ? 16 + (iconosSancion.length - 1) * 6 : 0 }}>
           {nombre}
         </span>
         {(!compacto || excluido || tiempo) && (

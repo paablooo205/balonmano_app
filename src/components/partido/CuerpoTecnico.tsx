@@ -44,9 +44,10 @@ export function BloqueCuerpoTecnico({
   return (
     // Fijo al pie de la columna de jugadores: una raya lo separa de la lista.
     // Móvil apaisado: sin rótulo (cada píxel de alto es para los jugadores);
-    // las fichas "E1"/"E2" ya dicen qué son.
+    // las fichas "E1"/"E2" ya dicen qué son. En pantalla fija poco alta
+    // (portátil al 150 %), tampoco.
     <div role="group" aria-label="Cuerpo técnico" className="flex shrink-0 flex-col gap-1.5 border-t border-white/[.08] pt-2">
-      {!compacto && <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">Cuerpo técnico</div>}
+      {!compacto && <div className="text-[11px] font-bold uppercase tracking-[0.1em] text-white/60 lg:[@media(max-height:640px)]:hidden">Cuerpo técnico</div>}
       {editando ? (
         <EditorNombre
           key={editando}

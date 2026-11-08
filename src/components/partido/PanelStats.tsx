@@ -79,7 +79,9 @@ export function PanelStats({
   ];
 
   return (
-    <div className="rounded-[6px] border border-white/[.09] bg-white/[.03] px-3 py-2.5">
+    // `@container`: si la caja es estrecha (< 360 px, p. ej. a la derecha de la
+    // portería en pantalla apaisada) las cifras se apilan, como con `vertical`.
+    <div className="@container rounded-[6px] border border-white/[.09] bg-white/[.03] px-3 py-2.5">
       {exclusion && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-[4px] bg-[var(--color-accent)] px-2.5 py-1.5 text-white">
           <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em]">
@@ -90,21 +92,21 @@ export function PanelStats({
       )}
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <span className="truncate text-[13px] font-semibold text-white">{titulo}</span>
-        {!vertical && <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">En este partido</span>}
+        {!vertical && <span className="shrink-0 text-[11px] @max-[360px]:hidden font-semibold uppercase tracking-[0.06em] text-white/60">En este partido</span>}
       </div>
 
       {/* Una sola franja: cifras protagonistas a la izquierda, el resto en
           una columna de pares a la derecha — en pantalla fija cada píxel de
           alto se lo lleva la portería. */}
-      <div className={cn("flex gap-4", vertical ? "flex-col gap-3" : "items-stretch")}>
-        <div className={cn("flex min-w-0 flex-1", vertical ? "flex-col gap-3" : "gap-4")}>
+      <div className={cn("flex gap-4", vertical ? "flex-col gap-3" : "items-stretch @max-[360px]:flex-col @max-[360px]:gap-3")}>
+        <div className={cn("flex min-w-0 flex-1", vertical ? "flex-col gap-3" : "gap-4 @max-[360px]:flex-col @max-[360px]:gap-3")}>
           {mostrarAtaque && <CifraRatio etiqueta="Goles / tiros" aciertos={goles} intentos={tiros} />}
           {mostrarPorteria && <CifraRatio etiqueta={jugadorId ? "Paradas / tiros" : "Paradas / tiros rival"} aciertos={paradas} intentos={recibidos} />}
         </div>
         <div
           className={cn(
             "grid shrink-0 grid-cols-2 content-center gap-x-4 gap-y-1 border-white/[.07]",
-            vertical ? "border-t pt-2.5" : "border-l pl-4",
+            vertical ? "border-t pt-2.5" : "border-l pl-4 @max-[360px]:border-l-0 @max-[360px]:border-t @max-[360px]:pl-0 @max-[360px]:pt-2.5",
           )}
         >
           {secundarias.map((s) => (

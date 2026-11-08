@@ -59,14 +59,15 @@ export function CuadriculaPorteria({
     // rótulo — toma el menor ancho entre el disponible y el que permite el
     // alto (alto − cabecera, línea de gol y rótulo, × 1,5). El bloque va
     // pegado abajo, junto a lo que haya debajo (estadísticas), en vez de
-    // dejar un hueco entre ambos cuando sobra alto.
+    // dejar un hueco entre ambos cuando sobra alto. Tope de 1600 px de ancho:
+    // en un monitor enorme no tiene sentido una portería de pared a pared.
     <div
       className={cn(ajustarAlto ? "flex h-full flex-col justify-end" : "mx-auto w-full", !ajustarAlto && (compacto ? "max-w-[280px]" : "max-w-[560px]"))}
       style={ajustarAlto ? { containerType: "size" } : undefined}
     >
     <div
       className="mx-auto flex w-full flex-col gap-2"
-      style={ajustarAlto ? { width: `min(100cqw, calc((100cqh - ${compacto ? 30 : 82}px) * 1.5))` } : undefined}
+      style={ajustarAlto ? { width: `min(100cqw, calc((100cqh - ${compacto ? 30 : 82}px) * 1.5), 1600px)` } : undefined}
     >
       <div className={cn("flex items-center justify-between gap-2", ajustarAlto && compacto && "hidden")}>
         <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/60">

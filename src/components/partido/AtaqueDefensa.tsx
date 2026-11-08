@@ -89,9 +89,10 @@ export function BotonCambioFase({
   };
   return (
     <div className={cn("flex shrink-0", vertical ? "flex-col gap-1" : "items-center gap-3")}>
-      {/* Móvil apaisado: la fase actual va dentro del botón (no sobra alto). */}
+      {/* Móvil apaisado: la fase actual va dentro del botón (no sobra alto).
+          Igual en pantalla fija (`lg:`) poco alta: el alto es para la lista. */}
       {!compacto && (
-        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em] text-white/60">
+        <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.1em] text-white/60 lg:[@media(max-height:640px)]:hidden">
           <span className={cn("h-1.5 w-1.5 rounded-full", fase === "ataque" ? "bg-[var(--color-accent)]" : "bg-white")} />
           En {fase}
         </div>
@@ -142,10 +143,13 @@ export function BotonCambioFase({
             </span>
           </span>
         ) : (
-          <>
-            <ArrowLeftRight size={18} strokeWidth={2.5} />
-            {NOMBRE_FASE[destino]}
-          </>
+          <span className="flex flex-col items-center gap-0.5">
+            <span className="hidden font-sans text-[11px] font-bold tracking-[0.08em] opacity-80 lg:[@media(max-height:640px)]:block">En {fase}</span>
+            <span className="flex items-center gap-1.5">
+              <ArrowLeftRight size={18} strokeWidth={2.5} />
+              {NOMBRE_FASE[destino]}
+            </span>
+          </span>
         )}
       </button>
     </div>
