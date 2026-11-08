@@ -1196,7 +1196,9 @@ export function ContadoresEnVivo({
       aria-pressed={cambioArmado !== null}
       className={cn(
         claseBotonColumna,
-        "w-full flex-none",
+        // Fila horizontal (móvil vertical, < lg): ancho propio; con w-full
+        // empujaba la página a la derecha (scroll horizontal).
+        compacto ? "w-full flex-none" : "flex-none px-4 lg:w-full",
         !jugadorSel && "invisible",
         cambioArmado ? "bg-[var(--color-accent)] text-white" : "bg-white/[.1] text-white",
       )}
@@ -1204,7 +1206,7 @@ export function ContadoresEnVivo({
       <ArrowLeftRight size={14} /> Cambiar
     </button>
   ) : (
-    <button onClick={() => setOmitirTitulares(false)} disabled={finalizado} className={cn(claseBotonColumna, "w-full bg-white/[.08] text-white/80")}>
+    <button onClick={() => setOmitirTitulares(false)} disabled={finalizado} className={cn(claseBotonColumna, "flex-none bg-white/[.08] text-white/80", compacto ? "w-full" : "px-4 lg:w-full")}>
       Marcar titulares
     </button>
   );
@@ -1672,15 +1674,31 @@ export function ContadoresEnVivo({
         : "Iniciar partido";
 
   /** Marcador + reloj + controles en una sola franja (pantalla fija: cada
-   * píxel de alto cuenta). Mismos controles que antes, en el mismo orden. */
+   * píxel de alto cuenta). Mismos controles que antes, en el mismo orden.
+   *
+   * Nada se solapa a ningún ancho (360–1600 px): el marcador tiene un ancho
+   * mínimo y los controles nunca encogen, así que si no caben pasan a otra
+   * fila (`flex-wrap`) en vez de montarse encima. Por tramos:
+   * - < md (móvil vertical): controles en su propia fila, centrados, con
+   *   textos cortos ("2ª", "TM BID").
+   * - md–lg: una fila; el estado va en la barra de debajo; reloj solo icono.
+   * - lg–xl: entra el estado (240 px, se trunca); reloj solo icono.
+   * - ≥ xl: estado de 300 px y el reloj con texto ("Pausar"/"Reanudar").
+   * - Móvil apaisado (`compacto`): una fila, todo en su versión corta. */
+  const tmRivalCorto = `TM ${partido.rival.slice(0, 3).toUpperCase()}`;
   const cabecera = (
-    <div className={cn("flex shrink-0 items-center border-b border-white/[.09] bg-[var(--color-ink)]", compacto ? "gap-2 px-3 py-1.5" : "gap-3 px-4 py-2")}>
+    <div
+      className={cn(
+        "flex shrink-0 items-center border-b border-white/[.09] bg-[var(--color-ink)]",
+        compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2",
+      )}
+    >
       <button onClick={onBack} aria-label="Volver a Partido" className="flex h-11 w-9 shrink-0 items-center justify-center text-white/60 hover:text-white/80">
         <ChevronLeft size={20} className="text-[var(--color-accent)]" />
       </button>
 
       {!compacto && (
-        <div className="hidden w-[300px] min-w-0 shrink items-center gap-3 lg:flex">
+        <div className="hidden w-[240px] min-w-0 shrink items-center gap-3 lg:flex xl:w-[300px]">
           <div className="min-w-0 flex-1 border-l-[3px] border-[var(--color-accent)] pl-3">
             <div className="truncate text-[15px] font-semibold text-white">{statusMain}</div>
             <div className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">{statusHint}</div>
@@ -1689,7 +1707,7 @@ export function ContadoresEnVivo({
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 items-center justify-center gap-3 md:gap-5">
+      <div className={cn("flex flex-1 items-center justify-center gap-3 md:gap-5", compacto ? "min-w-[180px]" : "min-w-[230px]")}>
         <div className="min-w-0 text-right">
           <div className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-accent)]">{equipoNombre ?? "Nosotros"}</div>
           <div className={cn("stat-number leading-none text-white", compacto ? "text-[34px]" : "text-[56px]")}>{golesFavor(eventos)}</div>
@@ -1747,28 +1765,35 @@ export function ContadoresEnVivo({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className={cn("flex shrink-0 items-center gap-1.5", !compacto && "w-full justify-center md:w-auto")}>
         <button
           onClick={alternarCronometro}
           disabled={finalizado}
           aria-label={corriendo ? "Pausar cronómetro" : "Iniciar cronómetro"}
           className={cn(
             "flex h-11 items-center justify-center gap-1.5 rounded-[6px] text-xs font-semibold text-white disabled:pointer-events-none disabled:opacity-50",
-            compacto ? "w-11" : "min-w-[120px] px-4",
+            compacto ? "w-11" : "w-11 xl:w-auto xl:min-w-[120px] xl:px-4",
           )}
           style={{ backgroundColor: corriendo || finalizado ? "rgba(255,255,255,.12)" : "var(--color-accent)" }}
         >
-          {corriendo ? <Pause size={15} /> : <Play size={15} />}
-          {!compacto && textoBotonReloj}
+          {corriendo ? <Pause size={17} /> : <Play size={17} />}
+          {!compacto && <span className="hidden xl:inline">{textoBotonReloj}</span>}
         </button>
         {cronometro?.parte !== 2 && (
           <button
             onClick={siguienteParte}
             disabled={finalizado}
             aria-label="Pasar a la 2ª parte"
-            className="flex h-11 min-w-11 items-center justify-center rounded-[6px] bg-white/[.08] px-3 text-xs font-semibold text-white/80 disabled:pointer-events-none disabled:opacity-35"
+            className="flex h-11 min-w-11 items-center justify-center whitespace-nowrap rounded-[6px] bg-white/[.08] px-2 text-xs font-semibold text-white/80 disabled:pointer-events-none disabled:opacity-35 sm:px-3"
           >
-            {compacto ? "2ª" : "2ª parte"}
+            {compacto ? (
+              "2ª"
+            ) : (
+              <>
+                <span className="sm:hidden">2ª</span>
+                <span className="hidden sm:inline">2ª parte</span>
+              </>
+            )}
           </button>
         )}
         {/* Grupos separados (reloj | tiempos muertos | deshacer) para no tocar el vecino por error. */}
@@ -1783,7 +1808,16 @@ export function ContadoresEnVivo({
               aria-label={`${eq === "propio" ? "Tiempo muerto nuestro" : "Tiempo muerto del rival"} (quedan ${quedan})`}
               className="flex h-11 min-w-11 items-center justify-center gap-1 whitespace-nowrap rounded-[6px] bg-white/[.08] px-2 text-xs font-semibold text-white/80 disabled:pointer-events-none disabled:opacity-35"
             >
-              {eq === "propio" ? "TM" : compacto ? `TM ${partido.rival.slice(0, 3).toUpperCase()}` : "TM rival"}
+              {eq === "propio" ? (
+                "TM"
+              ) : compacto ? (
+                tmRivalCorto
+              ) : (
+                <>
+                  <span className="sm:hidden">{tmRivalCorto}</span>
+                  <span className="hidden sm:inline">TM rival</span>
+                </>
+              )}
               <span className="stat-number text-[11px] text-white">· {quedan}</span>
             </button>
           );
