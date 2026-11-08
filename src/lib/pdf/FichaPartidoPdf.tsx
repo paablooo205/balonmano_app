@@ -5,6 +5,7 @@ import {
   eficaciaConDetalle,
   eficaciaLanzamiento,
   eficaciaPorOrigenes,
+  esDeOficial,
   esPortero,
   golesContra,
   golesFavor,
@@ -125,7 +126,9 @@ export function FichaPartidoPdf({
         eficaciaPct: eficaciaLanzamiento(eventos, j.id),
         perdidas: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio" && e.jugador_id === j.id).length,
         robos: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "rival" && e.jugador_id === j.id).length,
-        exclusiones: eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && e.jugador_id === j.id).length,
+        // Sin los 2' de un oficial que cumpla él: no son sanción suya (sí
+        // suman en el total de exclusiones del equipo, más abajo).
+        exclusiones: eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && e.jugador_id === j.id && !esDeOficial(e)).length,
         minutos: minutosJugados(eventosJsonb, j.id, duracionTotalMin),
       };
     })
@@ -135,7 +138,8 @@ export function FichaPartidoPdf({
   // set null` —, o histórico sin atribuir): fila aparte para que el total
   // siga cuadrando con el marcador en vez de perderlos.
   const idsJugadores = new Set(jugadores.map((j) => j.id));
-  const huerfanos = eventos.filter((e) => e.jugador_id === null || !idsJugadores.has(e.jugador_id));
+  // Las sanciones de los oficiales no son de ningún jugador: fuera de esta tabla.
+  const huerfanos = eventos.filter((e) => !esDeOficial(e) && (e.jugador_id === null || !idsJugadores.has(e.jugador_id)));
   const tirosHuerfanos = huerfanos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio");
   // La fila aparece con cualquier evento huérfano que la tabla cuente: tiro
   // propio, pérdida/robo (cualquier equipo) o exclusión propia.

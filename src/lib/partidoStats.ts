@@ -56,8 +56,32 @@ export function perdidas(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio").length;
 }
 
+/** Sanción a un oficial del banquillo (0037_cuerpo_tecnico.sql): tarjeta sin
+ * jugador, o 2' que cumple en pista un jugador (`jugador_id`) sin ser suya.
+ * `!= null` a propósito: en filas de una base sin la columna, `oficial` es
+ * undefined. */
+export function esDeOficial(e: Pick<EventosRow, "oficial">): boolean {
+  return e.oficial != null;
+}
+
+/** Nombre del oficial `n` (1 o 2) del cuerpo técnico, o "Entrenador n" si
+ * no tiene (columna vacía o ausente). */
+export function nombreOficial(cuerpoTecnico: string[] | null | undefined, n: 1 | 2): string {
+  return cuerpoTecnico?.[n - 1]?.trim() || `Entrenador ${n}`;
+}
+
+/** Acciones PERSONALES de un jugador: todo lo suyo salvo los 2' de un
+ * oficial que cumple él (cuentan para el equipo — inferioridad, tiempo fuera
+ * de pista — pero no son sanción suya: ni su 3ª exclusión, ni sus
+ * estadísticas, ni su valoración). */
+export function accionesDeJugador(eventos: EventosRow[], jugadorId: string): EventosRow[] {
+  return eventos.filter((e) => e.jugador_id === jugadorId && !esDeOficial(e));
+}
+
 /** Exclusiones de 2' NUESTRAS — las del rival (botón "2' rival", sin
- * jugador) van aparte y nunca suman aquí. */
+ * jugador) van aparte y nunca suman aquí. Cuenta de equipo: incluye las de
+ * los oficiales (el equipo juega con uno menos igual); para las de un
+ * jugador, filtrar antes con `accionesDeJugador`. */
 export function exclusiones(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio").length;
 }
@@ -69,6 +93,8 @@ export function esTiroRivalAPuerta(e: EventosRow): boolean {
   return e.tipo === "tiro" && e.equipo_origen === "rival" && (e.resultado === "gol" || e.resultado === "parado");
 }
 
+/** Cuenta de equipo (incluye las de los oficiales); por jugador, filtrar
+ * antes con `accionesDeJugador`. */
 export function tarjetas(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "tarjeta").length;
 }
@@ -346,13 +372,16 @@ export function segundoActual(c: CronometroPartido | undefined, duracionParteMin
 /** Duración de una exclusión, en segundos de reloj de partido. */
 export const DURACION_EXCLUSION_SEG = 120;
 
-export type ExclusionActiva = { eventoId: string; jugadorId: string | null; finSegundo: number; restante: number };
+/** `oficial`: 2' de un oficial del banquillo que cumple `jugadorId` (null si
+ * es del propio jugador). */
+export type ExclusionActiva = { eventoId: string; jugadorId: string | null; finSegundo: number; restante: number; oficial: 1 | 2 | null };
 
 /** Exclusiones de 2' que siguen cumpliéndose en `segundoAhora` (reloj de
  * partido: la cuenta corre con el reloj y se para con él, como el tiempo de
  * la exclusión en pista). Solo las que tienen `segundo` registrado — las
  * anteriores a ese campo no se pueden situar. Ordenadas por la que antes
- * termina. */
+ * termina. Incluye las de los oficiales (`oficial`): el equipo juega con uno
+ * menos igual, y el que la cumple está fuera de pista. */
 export function exclusionesActivas(
   eventos: EventosRow[],
   segundoAhora: number | null,
@@ -364,6 +393,7 @@ export function exclusionesActivas(
     .map((e) => ({
       eventoId: e.id,
       jugadorId: e.jugador_id,
+      oficial: e.oficial ?? null,
       finSegundo: e.segundo! + DURACION_EXCLUSION_SEG,
       restante: e.segundo! + DURACION_EXCLUSION_SEG - segundoAhora,
     }))

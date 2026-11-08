@@ -1,5 +1,6 @@
 import { BloqueTiro } from "@/components/partido/BloqueTiro";
 import {
+  accionesDeJugador,
   BOTONES_TARJETA,
   distribucionPorZona,
   eficaciaConDetalle,
@@ -22,7 +23,8 @@ import type { EventosRow, JugadoresRow } from "@/types/database";
  * la página), para no mantener dos copias del mismo desglose.
  */
 export function DesgloseJugadorPartido({ jugador, eventos }: { jugador: JugadoresRow; eventos: EventosRow[] }) {
-  const propios = eventos.filter((e) => e.jugador_id === jugador.id);
+  // Sin los 2' de un oficial que cumpla él: no son sanción suya.
+  const propios = accionesDeJugador(eventos, jugador.id);
   const portero = esPortero(jugador.puesto);
   const equipoOrigenRelevante = portero ? "rival" : "propio";
   const resultadoAcierto = portero ? "parado" : "gol";

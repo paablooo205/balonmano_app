@@ -16,6 +16,11 @@ export type EquiposRow = {
   /** Ruta de Storage (bucket "adjuntos") con las fichas oficiales de toda la
    * plantilla en un solo archivo. Ver 0016_fichas_oficiales_equipo.sql. */
   fichas_oficiales_url: string | null;
+  /** Nombres de los oficiales de banquillo, en orden (posición 1 y 2 = valor
+   * de `eventos.oficial`). Vacío: "Entrenador 1"/"Entrenador 2". Ver
+   * 0037_cuerpo_tecnico.sql. Puede faltar (undefined) en una base sin esa
+   * migración o en el equipo cacheado antiguo. */
+  cuerpo_tecnico: string[];
   created_at: string;
   updated_at: string;
 };
@@ -345,6 +350,13 @@ export type EventosRow = {
    * (2ª parte con el offset de la 1ª: 1145 = 19:05). Null: histórico
    * anterior a esta columna (0035_eventos_segundo.sql) o reloj sin iniciar. */
   segundo: number | null;
+  /** Sanción a un oficial del banquillo (1 o 2, posición en
+   * `equipos.cuerpo_tecnico`); null en el resto. Solo tarjeta/exclusión
+   * propias: en una exclusión, `jugador_id` es quien la cumple en pista,
+   * pero no es sanción personal suya. Ver 0037_cuerpo_tecnico.sql. Puede
+   * faltar (undefined) en filas de una base sin esa migración o de la caché
+   * antigua: comparar siempre con `!= null` (ver `esDeOficial`). */
+  oficial: 1 | 2 | null;
   creado_en: string;
 };
 
@@ -418,7 +430,7 @@ type TableDef<
 export type Database = {
   public: {
     Tables: {
-      equipos: TableDef<EquiposRow, "id" | "fichas_oficiales_url" | "created_at" | "updated_at">;
+      equipos: TableDef<EquiposRow, "id" | "fichas_oficiales_url" | "cuerpo_tecnico" | "created_at" | "updated_at">;
       entrenadores: TableDef<EntrenadoresRow, "id" | "created_at" | "updated_at">;
       entrenadores_equipos: TableDef<EntrenadoresEquiposRow, "created_at">;
       invitaciones_equipo: TableDef<
@@ -563,6 +575,7 @@ export type Database = {
         | "color_tarjeta"
         | "minuto"
         | "segundo"
+        | "oficial"
         | "creado_en"
       >;
       multas_config: TableDef<MultasConfigRow, "id" | "activo" | "created_at">;

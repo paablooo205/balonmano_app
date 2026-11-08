@@ -1,5 +1,6 @@
 import { Document, Page, Text, View } from "@react-pdf/renderer";
 import {
+  accionesDeJugador,
   distribucionPorZona,
   eficaciaConDetalle,
   esPortero,
@@ -34,7 +35,8 @@ export function InformeJugadorPartidoPdf({
   eventos: EventosRow[];
   escudo: EscudoPdf | null;
 }) {
-  const propios = eventos.filter((e) => e.jugador_id === jugador.id);
+  // Sin los 2' de un oficial que cumpla él: no son sanción suya.
+  const propios = accionesDeJugador(eventos, jugador.id);
   const portero = esPortero(jugador.puesto);
   const equipoOrigenRelevante = portero ? "rival" : "propio";
   const resultadoAcierto = portero ? "parado" : "gol";

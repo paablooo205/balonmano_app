@@ -1,5 +1,6 @@
 import {
   BOTONES_TIRO_RIVAL,
+  accionesDeJugador,
   contarBotonTiro,
   exclusiones,
   formatoReloj,
@@ -43,7 +44,7 @@ export function PanelStats({
 }: {
   /** Exclusión de 2' en curso del jugador seleccionado (cuenta atrás en
    * reloj de partido): banda roja arriba de la tarjeta. */
-  exclusion?: { restante: number; finSegundo: number } | null;
+  exclusion?: { restante: number; finSegundo: number; porOficial?: string | null } | null;
   /** Columna estrecha (debajo de la lista de jugadores, pantalla fija):
    * cifras apiladas en vez de en franja horizontal. */
   vertical?: boolean;
@@ -57,7 +58,9 @@ export function PanelStats({
   titulo: string;
   esPortero: boolean;
 }) {
-  const filtrados = jugadorId ? eventos.filter((e) => e.jugador_id === jugadorId) : eventos;
+  // Jugador: solo lo personal (sin los 2' de un oficial que cumpla él);
+  // equipo: todo, incluidas las sanciones de los oficiales.
+  const filtrados = jugadorId ? accionesDeJugador(eventos, jugadorId) : eventos;
 
   const goles = golesFavor(filtrados);
   const tiros = tirosTotales(filtrados);
@@ -79,7 +82,9 @@ export function PanelStats({
     <div className="rounded-[6px] border border-white/[.09] bg-white/[.03] px-3 py-2.5">
       {exclusion && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-[4px] bg-[var(--color-accent)] px-2.5 py-1.5 text-white">
-          <span className="text-[12px] font-bold uppercase tracking-[0.06em]">Excluido 2' · vuelve a las {formatoReloj(exclusion.finSegundo)}</span>
+          <span className="min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em]">
+            {exclusion.porOficial ? `Cumple 2' por ${exclusion.porOficial}` : "Excluido 2'"} · vuelve a las {formatoReloj(exclusion.finSegundo)}
+          </span>
           <span className="stat-number text-[20px] leading-none">{formatoReloj(exclusion.restante)}</span>
         </div>
       )}

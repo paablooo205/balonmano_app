@@ -21,6 +21,7 @@ export function ev(overrides: Partial<EventosRow> = {}): EventosRow {
     color_tarjeta: null,
     minuto: null,
     segundo: null,
+    oficial: null,
     creado_en: new Date(Date.UTC(2026, 0, 1, 0, 0, contador)).toISOString(),
     ...overrides,
   };

@@ -8,6 +8,7 @@ import { PanelStats } from "@/components/partido/PanelStats";
 import { useFullscreenHorizontal } from "@/hooks/useFullscreenHorizontal";
 import { useMovilHorizontal } from "@/hooks/useMovilHorizontal";
 import {
+  accionesDeJugador,
   ACCIONES_JSONB,
   BOTONES_TARJETA,
   BOTONES_TIRO_PROPIO,
@@ -27,6 +28,7 @@ import {
   iniciarOReanudar,
   marcadorHastaTabla,
   minutoActual,
+  nombreOficial,
   origenPorPuesto,
   partidoFinalizado,
   pausar,
@@ -59,6 +61,7 @@ import {
   type ParCambio,
 } from "@/lib/ataqueDefensa";
 import { BotonCambioFase, EditorAlineaciones, InterruptorAtaqueDefensa, TiraPropuesta } from "@/components/partido/AtaqueDefensa";
+import { BloqueCuerpoTecnico, SelectorCumpleExclusion, type SancionesOficial } from "@/components/partido/CuerpoTecnico";
 import type {
   ColorTarjeta,
   EquipoOrigenEvento,
@@ -104,6 +107,7 @@ const TITULARES_CAMPO = 6;
 export function ContadoresEnVivo({
   partido,
   equipoNombre,
+  cuerpoTecnico: cuerpoTecnicoInicial,
   jugadores,
   eventos,
   onActualizado,
@@ -112,6 +116,8 @@ export function ContadoresEnVivo({
 }: {
   partido: PartidosRow;
   equipoNombre?: string;
+  /** `equipos.cuerpo_tecnico` del equipo (puede faltar: se vuelve a leer). */
+  cuerpoTecnico?: string[] | null;
   jugadores: JugadoresRow[];
   eventos: EventosRow[];
   onActualizado: (p: PartidosRow) => void;
@@ -145,6 +151,14 @@ export function ContadoresEnVivo({
     pares: (ParCambio & { marcado: boolean })[];
   } | null>(null);
   const [editorAlineaciones, setEditorAlineaciones] = useState(false);
+  // Cuerpo técnico (0037): nombres de los dos oficiales de banquillo, oficial
+  // seleccionado (en vez de un jugador: solo Amarilla / 2' / Roja), selector
+  // de quién cumple su 2' y edición del nombre (pulsación larga).
+  const [cuerpoTecnico, setCuerpoTecnico] = useState<string[]>(cuerpoTecnicoInicial ?? []);
+  const [oficialSel, setOficialSel] = useState<1 | 2 | null>(null);
+  const [selectorCumple, setSelectorCumple] = useState(false);
+  const [editandoOficial, setEditandoOficial] = useState<1 | 2 | null>(null);
+  const [errorOficial, setErrorOficial] = useState<string | null>(null);
   /** Estado ataque-defensa previo a cada cambio (por `grupo`), para que
    * "Deshacer" lo devuelva. Solo en memoria: tras recargar, deshacer un
    * cambio del botón solo devuelve la fase. */
@@ -201,6 +215,26 @@ export function ContadoresEnVivo({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partido.id]);
 
+  // Nombres de los oficiales: los que llegan del equipo y, con red, los
+  // últimos guardados (otro dispositivo pudo cambiarlos). Sin la columna
+  // (migración 0037 sin aplicar) o sin red, se queda con lo que hay.
+  useEffect(() => {
+    let cancelado = false;
+    void supabase
+      .from("equipos")
+      .select("cuerpo_tecnico")
+      .eq("id", partido.equipo_id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelado || error || !data || !Array.isArray(data.cuerpo_tecnico)) return;
+        setCuerpoTecnico(data.cuerpo_tecnico);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [partido.equipo_id]);
+  const nombresOficiales: [string, string] = [nombreOficial(cuerpoTecnico, 1), nombreOficial(cuerpoTecnico, 2)];
+
   const jugadorActual = jugadores.find((j) => j.id === jugadorSel) ?? null;
   const esJugadorActualPortero = jugadorActual ? esPortero(jugadorActual.puesto) : false;
 
@@ -223,6 +257,10 @@ export function ContadoresEnVivo({
     /** Texto de la segunda línea ya resuelto (cambios/titulares); si no, se
      * deriva de `jugadorId`. */
     quien?: string;
+  };
+  const etiquetaJugador = (id: string | null) => {
+    const j = id ? jugadores.find((x) => x.id === id) : null;
+    return j ? `#${j.dorsal ?? "—"} ${j.nombre.split(" ")[0]}` : "?";
   };
   const toquesTabla: ToqueUnificado[] = eventos.map((e) => {
     if (e.tipo === "tiro") {
@@ -260,7 +298,7 @@ export function ContadoresEnVivo({
       return {
         id: e.id,
         origen: "tabla",
-        label: `Tarjeta ${b?.label.toLowerCase() ?? ""}`.trim(),
+        label: e.oficial != null ? `${b?.label ?? "Tarjeta"} a ${nombresOficiales[e.oficial - 1]}` : `Tarjeta ${b?.label.toLowerCase() ?? ""}`.trim(),
         color: b?.hex ?? "rgba(255,255,255,.35)",
         jugadorId: e.jugador_id,
         esRival: false,
@@ -269,6 +307,24 @@ export function ContadoresEnVivo({
         creadoEn: e.creado_en,
         afectaMarcador: false,
         detalle: "",
+        ...(e.oficial != null ? { quien: "Cuerpo técnico" } : {}),
+      };
+    }
+    // 2' a un oficial: "2' a Oscar" / "cumple #7 Ander".
+    if (e.tipo === "exclusion" && e.oficial != null) {
+      return {
+        id: e.id,
+        origen: "tabla",
+        label: `2' a ${nombresOficiales[e.oficial - 1]}`,
+        color: "var(--color-warning)",
+        jugadorId: e.jugador_id,
+        esRival: false,
+        minuto: e.minuto,
+        segundo: e.segundo ?? null,
+        creadoEn: e.creado_en,
+        afectaMarcador: false,
+        detalle: "",
+        quien: `cumple ${etiquetaJugador(e.jugador_id)}`,
       };
     }
     const label = e.tipo === "perdida" ? (e.equipo_origen === "rival" ? "Balón ganado" : "Balón perdido") : e.equipo_origen === "rival" ? "Exclusión 2' rival" : "Exclusión 2'";
@@ -287,10 +343,6 @@ export function ContadoresEnVivo({
       detalle: "",
     };
   });
-  const etiquetaJugador = (id: string | null) => {
-    const j = id ? jugadores.find((x) => x.id === id) : null;
-    return j ? `#${j.dorsal ?? "—"} ${j.nombre.split(" ")[0]}` : "?";
-  };
   // Toques registrados con un solo gesto (cambio = sale + entra; titulares =
   // varias entradas) se pintan como una sola línea y se deshacen juntos.
   const toquesAgrupados: ToqueUnificado[] = [];
@@ -435,10 +487,49 @@ export function ContadoresEnVivo({
   }
 
   function seleccionarJugador(j: JugadoresRow) {
+    setOficialSel(null);
     setJugadorSel(j.id);
     setAccionPendiente(null);
     setZonaPendiente(null);
     setOrigenSel(origenPorPuesto(j.puesto));
+  }
+
+  /** Seleccionar un oficial (mismo modelo que un jugador): solo quedan
+   * activos Amarilla, 2' y Roja. Volver a tocarlo lo deselecciona. */
+  function seleccionarOficial(n: 1 | 2) {
+    setAccionPendiente(null);
+    setZonaPendiente(null);
+    setCambioArmado(null);
+    setSietePendiente(false);
+    if (oficialSel === n) {
+      setOficialSel(null);
+      return;
+    }
+    setJugadorSel(null);
+    setOficialSel(n);
+  }
+
+  /** Guarda el nombre del oficial `n` en `equipos.cuerpo_tecnico`. Sin cola
+   * offline (no hay ruta de `equipos` en la cola): sin red, se queda solo en
+   * esta pantalla y se avisa. */
+  async function guardarNombreOficial(n: 1 | 2, nombre: string) {
+    setEditandoOficial(null);
+    const nuevo = [cuerpoTecnico[0] ?? "", cuerpoTecnico[1] ?? ""];
+    nuevo[n - 1] = nombre.trim();
+    // Sin huecos al final: ["Oscar", ""] se guarda como ["Oscar"].
+    while (nuevo.length > 0 && nuevo[nuevo.length - 1] === "") nuevo.pop();
+    setCuerpoTecnico(nuevo);
+    setErrorOficial(null);
+    try {
+      const { error } = await supabase.from("equipos").update({ cuerpo_tecnico: nuevo }).eq("id", partido.equipo_id);
+      if (error) {
+        console.error(`[partido] no se pudo guardar el cuerpo técnico del equipo ${partido.equipo_id}:`, error);
+        setErrorOficial("No se pudo guardar el nombre (solo en esta pantalla).");
+      }
+    } catch (err) {
+      console.error("[partido] fallo al guardar el cuerpo técnico:", err);
+      setErrorOficial("Sin conexión: el nombre no se ha guardado.");
+    }
   }
 
   function registrarTiro(equipoOrigen: EquipoOrigenEvento, resultado: ResultadoTiro, zona: number | null) {
@@ -462,6 +553,7 @@ export function ContadoresEnVivo({
       color_tarjeta: null,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: null,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -531,6 +623,7 @@ export function ContadoresEnVivo({
       color_tarjeta: null,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: null,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -539,8 +632,14 @@ export function ContadoresEnVivo({
     avisarCambioDeFase("perdida", equipoOrigen);
   }
 
+  /** 2' de un oficial: antes de registrar, "¿Quién cumple los 2'?". */
   function registrarExclusion() {
-    if (finalizado || !jugadorSel) return;
+    if (finalizado) return;
+    if (oficialSel) {
+      setSelectorCumple(true);
+      return;
+    }
+    if (!jugadorSel) return;
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
@@ -556,6 +655,36 @@ export function ContadoresEnVivo({
       color_tarjeta: null,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: null,
+      creado_en: new Date().toISOString(),
+    };
+    onEventosActualizados([...eventos, nuevo]);
+    void registrarEvento(nuevo);
+    anular();
+  }
+
+  /** 2' del oficial seleccionado que cumple `jugadorId` en pista: para el
+   * equipo es una exclusión más (cuenta atrás, "Excluidos", sustituto,
+   * inferioridad), pero no es sanción personal del jugador (`oficial`). */
+  function registrarExclusionOficial(jugadorId: string) {
+    setSelectorCumple(false);
+    if (finalizado || !oficialSel) return;
+    const nuevo: EventosRow = {
+      id: crypto.randomUUID(),
+      equipo_id: partido.equipo_id,
+      partido_id: partido.id,
+      sesion_id: null,
+      jugador_id: jugadorId,
+      equipo_origen: "propio",
+      tipo: "exclusion",
+      resultado: null,
+      zona: null,
+      origen: null,
+      es_penalti: false,
+      color_tarjeta: null,
+      minuto: minutoActual(cronometro, duracionParteMin),
+      segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: oficialSel,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -582,6 +711,7 @@ export function ContadoresEnVivo({
       color_tarjeta: null,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: null,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -610,6 +740,7 @@ export function ContadoresEnVivo({
       color_tarjeta: null,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: null,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -617,14 +748,17 @@ export function ContadoresEnVivo({
     setTiempoMuerto({ equipo, finMs: Date.now() + 60_000 });
   }
 
+  /** Tarjeta al jugador seleccionado o, con un oficial seleccionado, a él
+   * (sin jugador, con `oficial`; la azul no aplica). */
   function registrarTarjeta(color: ColorTarjeta) {
-    if (finalizado || !jugadorSel) return;
+    if (finalizado || (!jugadorSel && !oficialSel)) return;
+    if (oficialSel && color === "azul") return;
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
       partido_id: partido.id,
       sesion_id: null,
-      jugador_id: jugadorSel,
+      jugador_id: oficialSel ? null : jugadorSel,
       equipo_origen: "propio",
       tipo: "tarjeta",
       resultado: null,
@@ -634,6 +768,7 @@ export function ContadoresEnVivo({
       color_tarjeta: color,
       minuto: minutoActual(cronometro, duracionParteMin),
       segundo: segundoActual(cronometro, duracionParteMin),
+      oficial: oficialSel,
       creado_en: new Date().toISOString(),
     };
     onEventosActualizados([...eventos, nuevo]);
@@ -923,14 +1058,26 @@ export function ContadoresEnVivo({
   const excluidosRival = exclusionesActivas(eventos, segundoActual(cronometro, duracionParteMin), "rival");
   const exclusionesRival = eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "rival").length;
 
-  /** Amonestaciones del jugador en este partido (para las tarjetitas de su tarjeta). */
+  /** Amonestaciones PERSONALES del jugador en este partido (tarjetitas de su
+   * tarjeta): sin los 2' de un oficial que cumpla él — ni cuentan para su
+   * 3ª exclusión. */
   const sancionesDe = (jugadorId: string) => {
-    const propias = eventos.filter((e) => e.jugador_id === jugadorId);
+    const propias = accionesDeJugador(eventos, jugadorId);
     return {
       amarillas: propias.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === "amarilla").length,
       azules: propias.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === "azul").length,
       rojas: propias.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === "roja").length,
       exclusiones: propias.filter((e) => e.tipo === "exclusion").length,
+    };
+  };
+
+  /** Sanciones de cada oficial (tarjetitas de su ficha). */
+  const sancionesOficial = (n: 1 | 2): SancionesOficial => {
+    const suyas = eventos.filter((e) => e.oficial === n);
+    return {
+      amarillas: suyas.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === "amarilla").length,
+      rojas: suyas.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === "roja").length,
+      exclusiones: suyas.filter((e) => e.tipo === "exclusion").length,
     };
   };
 
@@ -957,6 +1104,8 @@ export function ContadoresEnVivo({
     return { ...x, ocupanteId: sustituto?.jugador_id ?? x.jugadorId };
   });
   const huecoDe = (jugadorId: string) => huecosExclusion.find((h) => h.ocupanteId === jugadorId) ?? null;
+  /** Nombre del oficial si el 2' es suyo (lo cumple un jugador). */
+  const porOficialDe = (x: { oficial: 1 | 2 | null } | null) => (x?.oficial ? nombresOficiales[x.oficial - 1] : null);
   const seccionDe = (jugadorId: string): "excluidos" | "pista" | "banquillo" =>
     huecoDe(jugadorId) ? "excluidos" : enPista.has(jugadorId) ? "pista" : "banquillo";
 
@@ -979,6 +1128,10 @@ export function ContadoresEnVivo({
 
   let statusMain = "Selecciona un jugador";
   let statusHint = "Paso 1 de 2";
+  if (oficialSel) {
+    statusMain = nombresOficiales[oficialSel - 1];
+    statusHint = "Cuerpo técnico · amarilla, 2' o roja";
+  }
   if (jugadorActual) {
     statusMain = `#${jugadorActual.dorsal ?? "—"} ${jugadorActual.nombre}`;
     statusHint = "Elige la acción";
@@ -1009,6 +1162,10 @@ export function ContadoresEnVivo({
           ? "Toca quién entra (banquillo)"
           : "Toca quién sale (en pista o excluidos)";
   }
+
+  /** Con un oficial seleccionado solo valen Amarilla, 2' y Roja. */
+  const conOficial = oficialSel !== null;
+  const puedeSancionar = !!jugadorSel || conOficial;
 
   const claseBotonColumna = cn(
     "flex h-11 min-w-11 flex-1 items-center justify-center gap-1.5 rounded-[6px] font-semibold disabled:pointer-events-none disabled:opacity-35",
@@ -1063,6 +1220,7 @@ export function ContadoresEnVivo({
         portero={esPortero(j.puesto)}
         goles={golesFavor(eventos.filter((e) => e.jugador_id === j.id))}
         exclusionRestante={huecoDe(j.id)?.restante ?? null}
+        exclusionPor={porOficialDe(huecoDe(j.id))}
         tiempo={tiempoTarjeta(j.id)}
         sanciones={sancionesDe(j.id)}
         banquillo={banquillo}
@@ -1084,6 +1242,7 @@ export function ContadoresEnVivo({
    * banquillo en el hueco (el excluido ya no vuelve). */
   function bloqueJugadores(vertical: boolean) {
     const separar = conRegistroPista && !eligiendoTitulares;
+    const bloqueTecnico = bloqueCuerpoTecnico(vertical);
     // Excluidos: quien ocupa el hueco de cada exclusión en curso (el excluido
     // o su sustituto), ordenados por la que antes acaba. No cuentan en pista.
     const excluidosLista = huecosExclusion
@@ -1149,12 +1308,43 @@ export function ContadoresEnVivo({
               {enPistaLista.map((j) => chip(j, false))}
               {rotulo("Banquillo", banquillo.length)}
               {banquillo.map((j) => chip(j, true))}
+              {vertical && bloqueTecnico}
             </>
           ) : (
-            jugadores.map((j) => chip(j, false))
+            <>
+              {jugadores.map((j) => chip(j, false))}
+              {vertical && bloqueTecnico}
+            </>
           )}
         </div>
+        {!vertical && bloqueTecnico}
       </div>
+    );
+  }
+
+  /** Cuerpo técnico: al final de la lista con scroll propio (en columna no
+   * se le quita alto a los jugadores, que se usan mucho más) o, en la fila
+   * horizontal del móvil vertical, debajo de ella. */
+  function bloqueCuerpoTecnico(vertical: boolean) {
+    if (eligiendoTitulares) return null;
+    return (
+      <BloqueCuerpoTecnico
+        columna={vertical && compacto}
+        nombres={nombresOficiales}
+        seleccionado={oficialSel}
+        sanciones={[sancionesOficial(1), sancionesOficial(2)]}
+        compacto={compacto}
+        disabled={finalizado}
+        editando={editandoOficial}
+        errorGuardado={errorOficial}
+        onSeleccionar={seleccionarOficial}
+        onEditar={(n) => {
+          setErrorOficial(null);
+          setEditandoOficial(n);
+        }}
+        onGuardarNombre={(n, nombre) => void guardarNombreOficial(n, nombre)}
+        onCancelarEdicion={() => setEditandoOficial(null)}
+      />
     );
   }
 
@@ -1217,7 +1407,7 @@ export function ContadoresEnVivo({
   const botonPenalti = (
     <button
       onClick={() => setSietePendiente((v) => !v)}
-      disabled={finalizado}
+      disabled={finalizado || conOficial}
       aria-pressed={sietePendiente}
       className={cn(
         "flex h-11 items-center justify-center rounded-[6px] border text-[12px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-35",
@@ -1264,7 +1454,7 @@ export function ContadoresEnVivo({
       {rellenoTiroCompacto}
       <button
         onClick={() => setSietePendiente((v) => !v)}
-        disabled={finalizado}
+        disabled={finalizado || conOficial}
         aria-pressed={sietePendiente}
         className={cn(
           "flex h-11 items-center justify-center rounded-[6px] border px-1 text-center text-[11px] font-semibold leading-tight transition-colors disabled:pointer-events-none disabled:opacity-35",
@@ -1273,20 +1463,20 @@ export function ContadoresEnVivo({
       >
         Penalti 7m
       </button>
-      <BotonAccion label="Robo" color="var(--color-success)" count={robos(eventos)} disabled={finalizado} onClick={() => registrarPerdidaRobo("rival")} />
+      <BotonAccion label="Robo" color="var(--color-success)" count={robos(eventos)} disabled={finalizado || conOficial} onClick={() => registrarPerdidaRobo("rival")} />
       <BotonAccion label="Pérdida" color="var(--color-warning)" count={perdidas(eventos)} disabled={!jugadorSel || finalizado} onClick={() => registrarPerdidaRobo("propio")} />
-      <BotonAccion label="2'" color="var(--color-warning)" count={exclusiones(eventos)} disabled={!jugadorSel || finalizado} onClick={registrarExclusion} />
+      <BotonAccion label="2'" color="var(--color-warning)" count={exclusiones(eventos)} disabled={!puedeSancionar || finalizado} onClick={registrarExclusion} />
       {BOTONES_TARJETA.map((b) => (
         <BotonAccion
           key={b.color}
           label={b.label}
           color={b.hex}
           count={eventos.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === b.color).length}
-          disabled={!jugadorSel || finalizado}
+          disabled={finalizado || !(jugadorSel || (oficialSel && b.color !== "azul"))}
           onClick={() => registrarTarjeta(b.color)}
         />
       ))}
-      <BotonAccion label="2' rival" color="var(--color-warning)" count={exclusionesRival} disabled={finalizado} className="border-[var(--color-warning)]/70" onClick={registrarExclusionRival} />
+      <BotonAccion label="2' rival" color="var(--color-warning)" count={exclusionesRival} disabled={finalizado || conOficial} className="border-[var(--color-warning)]/70" onClick={registrarExclusionRival} />
       {ACCIONES_JSONB.map((a) => (
         <BotonAccion
           key={a.tipo}
@@ -1306,24 +1496,24 @@ export function ContadoresEnVivo({
       {botonPenalti}
       {grupoTiro}
       <GrupoBotones titulo="Pérdida / Robo" cols={2}>
-        <BotonAccion label="Robo" color="var(--color-success)" count={robos(eventos)} disabled={finalizado} onClick={() => registrarPerdidaRobo("rival")} />
+        <BotonAccion label="Robo" color="var(--color-success)" count={robos(eventos)} disabled={finalizado || conOficial} onClick={() => registrarPerdidaRobo("rival")} />
         <BotonAccion label="Pérdida" color="var(--color-warning)" count={perdidas(eventos)} disabled={!jugadorSel || finalizado} onClick={() => registrarPerdidaRobo("propio")} />
       </GrupoBotones>
       <GrupoBotones titulo="Sanción" cols={4}>
-        <BotonAccion label="2'" color="var(--color-warning)" count={exclusiones(eventos)} disabled={!jugadorSel || finalizado} onClick={registrarExclusion} />
+        <BotonAccion label="2'" color="var(--color-warning)" count={exclusiones(eventos)} disabled={!puedeSancionar || finalizado} onClick={registrarExclusion} />
         {BOTONES_TARJETA.map((b) => (
           <BotonAccion
             key={b.color}
             label={b.label}
             color={b.hex}
             count={eventos.filter((e) => e.tipo === "tarjeta" && e.color_tarjeta === b.color).length}
-            disabled={!jugadorSel || finalizado}
+            disabled={finalizado || !(jugadorSel || (oficialSel && b.color !== "azul"))}
             onClick={() => registrarTarjeta(b.color)}
           />
         ))}
       </GrupoBotones>
       <GrupoBotones titulo="Rival" cols={4}>
-        <BotonAccion label="2' rival" color="var(--color-warning)" count={exclusionesRival} disabled={finalizado} className="border-[var(--color-warning)]/70" onClick={registrarExclusionRival} />
+        <BotonAccion label="2' rival" color="var(--color-warning)" count={exclusionesRival} disabled={finalizado || conOficial} className="border-[var(--color-warning)]/70" onClick={registrarExclusionRival} />
       </GrupoBotones>
       <GrupoBotones titulo="Otros" cols={2}>
         {ACCIONES_JSONB.map((a) => (
@@ -1466,7 +1656,10 @@ export function ContadoresEnVivo({
       minutoActual={minutoAhora}
       titulo={panelStatsTitulo}
       esPortero={esJugadorActualPortero}
-      exclusion={exclusionDe(jugadorSel)}
+      exclusion={(() => {
+        const x = exclusionDe(jugadorSel);
+        return x && { ...x, porOficial: porOficialDe(x) };
+      })()}
     />
   );
 
@@ -1631,6 +1824,18 @@ export function ContadoresEnVivo({
       onNinguno={descartarPropuesta}
     />
   );
+  // 2' de un oficial: quién lo cumple, entre los que están en pista y no
+  // excluidos (sin cambios registrados, cualquier convocado no excluido).
+  const selectorCumpleEl = selectorCumple && oficialSel && (
+    <SelectorCumpleExclusion
+      oficial={nombresOficiales[oficialSel - 1]}
+      candidatos={jugadores.filter((j) => (conRegistroPista ? seccionDe(j.id) === "pista" : !huecoDe(j.id)))}
+      esPortero={(j) => esPortero(j.puesto)}
+      compacto={compacto}
+      onElegir={registrarExclusionOficial}
+      onCerrar={() => setSelectorCumple(false)}
+    />
+  );
   const editorEl = adActivo && ad && editorAlineaciones && (
     <EditorAlineaciones
       estado={ad}
@@ -1655,6 +1860,7 @@ export function ContadoresEnVivo({
         {cabecera}
         {overlayTiempoMuerto}
         {editorEl}
+        {selectorCumpleEl}
         <div className="shrink-0">{barraEstado}</div>
         <div className="relative grid min-h-0 flex-1 grid-cols-[112px_minmax(0,1fr)_minmax(0,250px)_132px] grid-rows-[minmax(0,1fr)] gap-2.5 p-2">
           {tiraPropuestaEl}
@@ -1675,6 +1881,7 @@ export function ContadoresEnVivo({
       {cabecera}
       {overlayTiempoMuerto}
       {editorEl}
+      {selectorCumpleEl}
       {/* Sticky: en el layout con scroll (móvil en vertical) la barra de
           estado/aviso se queda arriba; en pantalla fija ya no se mueve nada. */}
       <div className="sticky top-0 z-10 shrink-0">{barraEstado}</div>
@@ -1802,6 +2009,7 @@ function ChipJugador({
   portero,
   goles,
   exclusionRestante,
+  exclusionPor = null,
   banquillo = false,
   temblando = false,
   tiempo = null,
@@ -1817,6 +2025,8 @@ function ChipJugador({
   /** Segundos que le quedan de exclusión (null si no está excluido): manda
    * sobre el resto de la segunda línea, también en móvil apaisado. */
   exclusionRestante: number | null;
+  /** El 2' es de un oficial y este jugador solo lo cumple: "por Oscar". */
+  exclusionPor?: string | null;
   /** En el banquillo (hay cambios registrados y no está en pista): tarjeta
    * atenuada para que de un vistazo se vea quién juega. */
   banquillo?: boolean;
@@ -1934,6 +2144,9 @@ function ChipJugador({
               >
                 {tiempo && !excluido ? `· ${detalle}` : detalle}
               </span>
+            )}
+            {excluido && exclusionPor && (
+              <span className={cn("truncate text-[11px] font-semibold", activo ? "text-[var(--color-ink)]/70" : "text-white/70")}>por {exclusionPor}</span>
             )}
             {detalle.trim() === "" && !tiempo && <span className="text-[11px]">&nbsp;</span>}
           </span>

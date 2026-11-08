@@ -9,6 +9,21 @@ const calidad: CalidadDatos = {
 };
 const TOTAL = 3600;
 
+describe("sanciones de los oficiales", () => {
+  it("el 2' y la roja de un oficial dejan al equipo en inferioridad como cualquier otra", () => {
+    const evs = [
+      ev({ tipo: "exclusion", resultado: null, equipo_origen: "propio", jugador_id: "a", oficial: 1, segundo: 600 }),
+      ev({ tipo: "tarjeta", resultado: null, color_tarjeta: "roja", equipo_origen: "propio", oficial: 2, segundo: 1200 }),
+    ];
+    const ints = intervalosExclusion(evs, TOTAL);
+    expect(ints).toEqual([
+      { equipo: "propio", inicio: 600, fin: 720 },
+      { equipo: "propio", inicio: 1200, fin: 1320 },
+    ]);
+    expect(estadoEn(650, ints)).toBe("inferioridad");
+  });
+});
+
 describe("estados numéricos", () => {
   const evs = [
     ev({ tipo: "exclusion", resultado: null, equipo_origen: "propio", segundo: 600 }),

@@ -26,7 +26,9 @@ function restar(intervalos: Intervalo[], quitar: Intervalo): Intervalo[] {
  * jugando: de sus entradas/salidas (mismo emparejamiento que `tiempoDePista`:
  * entrada sin hora = 0; primera salida sin entrada = titular) MENOS sus
  * exclusiones de 2' (un excluido no juega aunque siga "en pista" en el
- * registro). Sustitutos de exclusión: su entrada ya viene fechada al final. */
+ * registro). Sustitutos de exclusión: su entrada ya viene fechada al final.
+ * Incluye los 2' de un oficial (`oficial`, 0037): quien los cumple también
+ * está fuera de pista, aunque no sea sanción suya. */
 export function intervalosEnPista(eventosJsonb: EventoPartido[], eventos: EventosRow[], duracionTotalSeg: number): Map<string, Intervalo[]> {
   const porJugador = new Map<string, EventoPartido[]>();
   for (const e of toquesPista(eventosJsonb)) {

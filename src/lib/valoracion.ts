@@ -5,7 +5,7 @@
  * reversible en la spec de esa fase. El motor de cálculo se deja intacto
  * por si se quiere volver a mostrar en algún sitio.
  */
-import { esPortero, minutosJugados, porcentajeParadas } from "@/lib/partidoStats";
+import { accionesDeJugador, esPortero, minutosJugados, porcentajeParadas } from "@/lib/partidoStats";
 import type { EventosRow, JugadoresRow, PartidosRow, UUID } from "@/types/database";
 
 /** Mínimos para que una nota se considere fiable — por debajo, se muestra
@@ -69,7 +69,8 @@ function minutosTotales(partidos: PartidosRow[], jugadorId: string): number {
 }
 
 function metricasCampo(jugadorId: string, eventos: EventosRow[], partidos: PartidosRow[]): MetricasCampo {
-  const propios = eventos.filter((e) => e.jugador_id === jugadorId);
+  // Sin los 2' de un oficial que cumpla él: no penalizan su valoración.
+  const propios = accionesDeJugador(eventos, jugadorId);
   const minutos = minutosTotales(partidos, jugadorId);
   const factor30 = minutos > 0 ? 30 / minutos : 0;
   const tiros = propios.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio");
@@ -150,7 +151,7 @@ export function calcularNotas(jugadores: JugadoresRow[], eventos: EventosRow[], 
   }
 
   for (const j of porteros) {
-    const propios = eventos.filter((e) => e.jugador_id === j.id);
+    const propios = accionesDeJugador(eventos, j.id);
     const detalle = porcentajeParadas(propios);
     const minutos = minutosTotales(partidos, j.id);
     const fiable = minutos >= MIN_MINUTOS && detalle !== null && detalle.intentos >= MIN_TIROS_RECIBIDOS;

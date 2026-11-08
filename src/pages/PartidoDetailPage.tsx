@@ -157,6 +157,7 @@ export function PartidoDetailPage() {
       <ContadoresEnVivo
         partido={partido}
         equipoNombre={equipo?.nombre}
+        cuerpoTecnico={equipo?.cuerpo_tecnico}
         jugadores={jugadoresConvocados}
         eventos={eventos}
         onActualizado={setPartido}
@@ -185,6 +186,7 @@ export function PartidoDetailPage() {
           jugadores={jugadores}
           eventos={eventos}
           nombreEquipo={equipo?.nombre ?? "Equipo"}
+          cuerpoTecnico={equipo?.cuerpo_tecnico}
           onActualizado={setPartido}
         />
       </div>
