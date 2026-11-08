@@ -310,6 +310,8 @@ export type PartidosRow = {
 export type PartidoCompartidoPayload = {
   partido: PartidosRow;
   equipo_nombre: string;
+  /** Nombres de los oficiales (0037); falta si la función aún es la de 0031. */
+  cuerpo_tecnico?: string[] | null;
   eventos: EventosRow[];
   jugadores: JugadoresRow[];
 } | null;
