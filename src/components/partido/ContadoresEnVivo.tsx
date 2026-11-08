@@ -923,9 +923,6 @@ export function ContadoresEnVivo({
   const excluidosRival = exclusionesActivas(eventos, segundoActual(cronometro, duracionParteMin), "rival");
   const exclusionesRival = eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "rival").length;
 
-  /** Segunda línea de tiempo de cada tarjeta (solo si se llevan cambios):
-   * en pista, mm:ss desde su última entrada (avanza con el reloj); en el
-   * banquillo, el total jugado en mm:ss (sin punto verde; "Sin jugar" si aún no ha salido). */
   /** Amonestaciones del jugador en este partido (para las tarjetitas de su tarjeta). */
   const sancionesDe = (jugadorId: string) => {
     const propias = eventos.filter((e) => e.jugador_id === jugadorId);
@@ -937,10 +934,15 @@ export function ContadoresEnVivo({
     };
   };
 
+  /** Segunda línea de tiempo de cada tarjeta (solo si se llevan cambios): el
+   * total jugado en el partido en mm:ss — también en pista, donde incluye el
+   * tramo en curso y avanza con el reloj (punto verde); antes mostraba solo
+   * el tramo actual y volvía a 0:00 en cada entrada. "Sin jugar" si aún no
+   * ha pisado la pista. */
   const tiempoTarjeta = (jugadorId: string): { texto: string; enPista: boolean } | null => {
     if (!conRegistroPista || eligiendoTitulares) return null;
     const { totalSeg, tramoSeg } = tiempoDePista(eventosJsonb, jugadorId, segundoActual(cronometro, duracionParteMin));
-    if (tramoSeg !== null) return { texto: formatoReloj(tramoSeg), enPista: true };
+    if (tramoSeg !== null) return { texto: formatoReloj(totalSeg), enPista: true };
     return { texto: totalSeg > 0 ? formatoReloj(totalSeg) : "Sin jugar", enPista: false };
   };
   const exclusionDe = (jugadorId: string | null): ExclusionActiva | null =>
@@ -1821,8 +1823,8 @@ function ChipJugador({
   /** Cambio armado para este jugador: la tarjeta tiembla hasta que se toca a
    * alguien de la otra sección (o se vuelve a tocar para desarmar). */
   temblando?: boolean;
-  /** Tiempo de pista (solo con cambios registrados): en pista, lo que lleva
-   * desde que entró (mm:ss, en vivo); en el banquillo, lo jugado en total. */
+  /** Tiempo de pista (solo con cambios registrados): lo jugado en total en
+   * el partido (mm:ss); en pista avanza en vivo y lleva el punto verde. */
   tiempo?: { texto: string; enPista: boolean } | null;
   /** Amonestaciones del partido: tarjetitas en la esquina superior derecha. */
   sanciones?: { amarillas: number; azules: number; rojas: number; exclusiones: number };
