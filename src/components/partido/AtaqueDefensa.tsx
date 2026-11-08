@@ -125,7 +125,10 @@ export function BotonCambioFase({
         style={{ WebkitTouchCallout: "none", touchAction: "manipulation" }}
         className={cn(
           "flex select-none items-center justify-center gap-1.5 rounded-[6px] font-display font-bold uppercase leading-none tracking-[0.04em] transition-colors active:scale-[0.97] disabled:pointer-events-none disabled:opacity-35",
-          compacto ? "h-12 text-[17px]" : "h-12 text-[22px]",
+          // Con la fase dentro (dos líneas: móvil apaisado y pantalla fija
+          // baja) cada línea lleva su alto de línea explícito y el botón el
+          // alto justo para centrarlas con aire arriba y abajo.
+          compacto ? "h-12 text-[17px]" : "h-12 text-[22px] lg:[@media(max-height:640px)]:h-14",
           vertical ? "w-full" : "min-w-0 flex-1 px-4",
           avisando
             ? "animate-pulse bg-[var(--color-accent)] text-white ring-2 ring-[var(--color-accent)] ring-offset-2 ring-offset-[#0d0d0f] motion-reduce:animate-none"
@@ -136,16 +139,16 @@ export function BotonCambioFase({
       >
         {compacto ? (
           <span className="flex flex-col items-center gap-0.5">
-            <span className="font-sans text-[11px] font-bold tracking-[0.08em] opacity-80">En {fase}</span>
-            <span className="flex items-center gap-1">
+            <span className="font-sans text-[11px] font-bold leading-[13px] tracking-[0.08em] opacity-80">En {fase}</span>
+            <span className="flex items-center gap-1 leading-[18px]">
               <ArrowLeftRight size={15} strokeWidth={2.5} />
               {CORTO_FASE[destino]}
             </span>
           </span>
         ) : (
           <span className="flex flex-col items-center gap-0.5">
-            <span className="hidden font-sans text-[11px] font-bold tracking-[0.08em] opacity-80 lg:[@media(max-height:640px)]:block">En {fase}</span>
-            <span className="flex items-center gap-1.5">
+            <span className="hidden font-sans text-[11px] font-bold leading-[13px] tracking-[0.08em] opacity-80 lg:[@media(max-height:640px)]:block">En {fase}</span>
+            <span className="flex items-center gap-1.5 leading-6">
               <ArrowLeftRight size={18} strokeWidth={2.5} />
               {NOMBRE_FASE[destino]}
             </span>

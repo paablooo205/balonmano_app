@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronLeft, Pause, Play, Undo2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { encolarOperacion, esErrorDeRed } from "@/lib/offline/queue";
 import { borrarEvento, registrarEvento } from "@/lib/eventos";
-import { CuadriculaPorteria } from "@/components/partido/CuadriculaPorteria";
+import { CROMO_PORTERIA, CuadriculaPorteria } from "@/components/partido/CuadriculaPorteria";
 import { PanelStats } from "@/components/partido/PanelStats";
 import { useFullscreenHorizontal } from "@/hooks/useFullscreenHorizontal";
 import { useMovilHorizontal } from "@/hooks/useMovilHorizontal";
@@ -81,6 +81,15 @@ import type {
   ResultadoTiro,
   TipoEventoPartido,
 } from "@/types/database";
+
+/** Pantalla fija (`lg:`): alto fijo de la tarjeta de estadísticas bajo la
+ * portería, para poder calcular de antemano el tamaño de la portería. */
+const ALTO_STATS_LG = 92;
+/** Pantalla fija: ancho de la columna central = ancho de la portería 3:2 lo
+ * más grande posible. Limitado por el ancho (el envoltorio menos padding,
+ * huecos y los mínimos de las laterales, 210 y 300 px) o por el alto (el
+ * envoltorio menos padding, estadísticas, su hueco y lo que no es red). */
+const ANCHO_PORTERIA_LG = `min(100cqw - 4rem - 210px - 300px, (100cqh - 2 * var(--pad-y) - var(--alto-stats) - 0.75rem - ${CROMO_PORTERIA}px) * 1.5)`;
 
 /**
  * Marcador en vivo — reloj por partes, selector de jugador/a por chips
@@ -1336,6 +1345,10 @@ export function ContadoresEnVivo({
           "flex shrink-0 justify-between gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-white/60",
           compacto && extra ? "flex-col items-stretch gap-0" : "items-center",
           extra ? "min-h-11" : vertical ? "pt-1" : "pt-0.5",
+          // Lista con scroll propio: el rótulo se queda pegado arriba (fondo
+          // opaco) — al desplazar, nunca queda medio cortado ("Atq-Def"
+          // asomando bajo el botón de fase en móvil apaisado).
+          vertical && "sticky top-0 z-[1] bg-[#0d0d0f]",
         )}
       >
         <span className="whitespace-nowrap">
@@ -2041,32 +2054,35 @@ export function ContadoresEnVivo({
           scroll de página para registrar: la lista de jugadores y la
           cronología se desplazan dentro de su columna si son largas (y la
           columna de botones, solo si la pantalla es muy baja).
-          Columnas laterales proporcionales al ancho (`--col-jug`/`--col-acc`,
-          con mínimo y tope) para que la central no quede medio vacía en
-          pantallas anchas. Por debajo de `lg` (móvil en vertical) no cabe
-          todo: se apila y la página hace scroll, como antes. */}
+          La columna central mide justo lo que la portería (3:2, lo más
+          grande que quepa en el alto que deja la tarjeta de estadísticas,
+          de alto fijo): el ancho que sobra lo absorben las laterales hasta
+          su tope y, si aún sobra, el conjunto se centra — nunca huecos a los
+          lados de la portería. Por debajo de `lg` (móvil en vertical) no
+          cabe todo: se apila y la página hace scroll, como antes.
+          El envoltorio es el contenedor de tamaño (`cqw`/`cqh`) del que sale
+          ese ancho, y el lienzo de la textura del marcador. */}
       <div
-        className="relative flex flex-col gap-4 p-3 lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[var(--col-jug)_minmax(0,1fr)_var(--col-acc)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:px-4 lg:py-3 lg:[@media(max-height:640px)]:py-2"
-        style={{ "--col-jug": "clamp(210px, 15vw, 380px)", "--col-acc": "clamp(300px, 21vw, 480px)" } as React.CSSProperties}
+        className="relative lg:min-h-0 lg:flex-1 lg:[container-type:size] lg:[@media(max-height:640px)]:[--pad-y:8px]"
+        style={{ "--pad-y": "12px", "--alto-stats": `${ALTO_STATS_LG}px` } as React.CSSProperties}
       >
-        {/* 16px de padding + columna de jugadores + 16px de hueco. */}
-        <div className="hidden lg:contents">{tiraPropuestaEn("absolute left-[calc(var(--col-jug)+2rem)] right-4 top-3 z-20")}</div>
+      <div
+        className="relative flex flex-col gap-4 p-3 lg:grid lg:h-full lg:grid-cols-[minmax(210px,380px)_var(--ancho-porteria)_minmax(300px,480px)] lg:grid-rows-[minmax(0,1fr)] lg:justify-center lg:gap-4 lg:px-4 lg:py-[var(--pad-y)]"
+        style={{ "--ancho-porteria": ANCHO_PORTERIA_LG } as React.CSSProperties}
+      >
+        {/* Sobre las columnas de portería y botones (área de rejilla 2-3). */}
+        <div className="hidden lg:contents">{tiraPropuestaEn("absolute inset-x-0 top-0 z-20 lg:col-[2/4] lg:row-[1]")}</div>
         <div className="lg:hidden">{bloqueJugadores(false)}</div>
         <div className="hidden min-h-0 lg:block">{bloqueJugadores(true)}</div>
 
-        {/* Columna central: la portería se queda todo el sitio que pueda.
-            Si la columna es alta, estadísticas debajo en una franja; si es
-            apaisada (≥ 3:2, p. ej. portátil a 150 % o 1920×826), a su
-            derecha en una columna estrecha — debajo le quitarían alto, y es
-            el alto lo que limita el tamaño de la portería. */}
-        <div className="min-h-0 lg:[container-type:size]">
-          <div className="flex h-full flex-col gap-3 lg:mx-auto lg:max-w-[1600px] [@container(min-aspect-ratio:3/2)]:flex-row [@container(min-aspect-ratio:3/2)]:items-end [@container(min-aspect-ratio:3/2)]:gap-4">
-            <div className="lg:min-h-0 lg:min-w-0 lg:flex-1 [@container(min-aspect-ratio:3/2)]:self-stretch">
-              <div className="lg:hidden">{bloqueZona(false)}</div>
-              <div className="hidden h-full lg:block">{bloqueZona(true)}</div>
-            </div>
-            <div className="shrink-0 [@container(min-aspect-ratio:3/2)]:w-[clamp(240px,28%,320px)]">{panelStats}</div>
+        {/* Columna central: portería y, SIEMPRE debajo (nunca a su derecha),
+            las estadísticas en una franja baja del mismo ancho. */}
+        <div className="flex min-h-0 flex-col gap-3">
+          <div className="lg:min-h-0 lg:flex-1">
+            <div className="lg:hidden">{bloqueZona(false)}</div>
+            <div className="hidden h-full lg:block">{bloqueZona(true)}</div>
           </div>
+          <div className="shrink-0 lg:h-[var(--alto-stats)]">{panelStats}</div>
         </div>
 
         <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain">
@@ -2076,6 +2092,7 @@ export function ContadoresEnVivo({
             <div className="hidden h-full lg:block">{bloqueCronologia(true)}</div>
           </div>
         </div>
+      </div>
       </div>
     </div>
   );

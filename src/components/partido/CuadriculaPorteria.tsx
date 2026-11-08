@@ -1,6 +1,12 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
+/** Alto que ocupa lo que no es la red con `ajustarAlto`: cabecera (rótulo +
+ * mapa de calor), huecos, línea de gol y "Vista desde el lanzador". La
+ * pantalla fija lo usa para calcular el ancho exacto de la portería. */
+export const CROMO_PORTERIA = 82;
+const CROMO_PORTERIA_COMPACTO = 30;
+
 /**
  * Portería 3×3 de zonas (1-9, de izquierda a derecha y de arriba a abajo,
  * vista de frente desde el lanzador). Siempre presente en el panel de
@@ -59,15 +65,17 @@ export function CuadriculaPorteria({
     // rótulo — toma el menor ancho entre el disponible y el que permite el
     // alto (alto − cabecera, línea de gol y rótulo, × 1,5). El bloque va
     // pegado abajo, junto a lo que haya debajo (estadísticas), en vez de
-    // dejar un hueco entre ambos cuando sobra alto. Tope de 1600 px de ancho:
-    // en un monitor enorme no tiene sentido una portería de pared a pared.
+    // dejar un hueco entre ambos cuando sobra alto. Siempre 3:2 (portería
+    // reglamentaria de 3 × 2 m), nunca estirada. En pantalla fija (`lg:`) la
+    // columna central ya mide justo el ancho de la portería (ver
+    // `ANCHO_PORTERIA_LG` en ContadoresEnVivo), así que no quedan huecos.
     <div
       className={cn(ajustarAlto ? "flex h-full flex-col justify-end" : "mx-auto w-full", !ajustarAlto && (compacto ? "max-w-[280px]" : "max-w-[560px]"))}
       style={ajustarAlto ? { containerType: "size" } : undefined}
     >
     <div
       className="mx-auto flex w-full flex-col gap-2"
-      style={ajustarAlto ? { width: `min(100cqw, calc((100cqh - ${compacto ? 30 : 82}px) * 1.5), 1600px)` } : undefined}
+      style={ajustarAlto ? { width: `min(100cqw, calc((100cqh - ${compacto ? CROMO_PORTERIA_COMPACTO : CROMO_PORTERIA}px) * 1.5))` } : undefined}
     >
       <div className={cn("flex items-center justify-between gap-2", ajustarAlto && compacto && "hidden")}>
         <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/60">
