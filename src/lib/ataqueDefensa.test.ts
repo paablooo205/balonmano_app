@@ -9,6 +9,9 @@ import {
   movimientosCambioFase,
   pistaTrasMovimientos,
   propuestaDesdePrevios,
+  paresAlAplicar,
+  sinJugadores,
+  deshacerAtaqueDefensa,
 } from "./ataqueDefensa";
 import type { EstadoAtaqueDefensa } from "@/types/database";
 
@@ -127,8 +130,13 @@ describe("propuestaDesdePrevios", () => {
     });
   });
 
-  it("si ninguna alineación sobrevive al filtro, no propone nada", () => {
-    expect(propuestaDesdePrevios([conAD(usado)], new Set(["z"]))).toBeNull();
+  it("si ninguna alineación sobrevive al filtro, sigue encendido pero sin alineaciones", () => {
+    expect(propuestaDesdePrevios([conAD(usado)], new Set(["z"]))).toEqual({
+      activo: true,
+      fase: "ataque",
+      alineaciones: { ataque: null, defensa: null },
+      propuestas: { ataque: false, defensa: false },
+    });
   });
 
   it("sin partidos previos que lo usaran, null", () => {
@@ -184,5 +192,104 @@ describe("alineacionConfirmada", () => {
   });
   it("un cambio rechazado: se queda el que no salió en lugar del que no entró", () => {
     expect(alineacionConfirmada(["a", "x", "y"], [{ sale: "b", entra: "y" }])).toEqual(["a", "x", "b"]);
+  });
+});
+
+describe("movimientosCambioFase con descalificados", () => {
+  it("un descalificado (roja o 3 exclusiones) entre los intocables nunca vuelve a pista", () => {
+    const pista = ["po", "a", "b", "c", "d", "e", "f"];
+    const destino = ["po", "a", "b", "c", "d", "e", "rojo"];
+    expect(movimientosCambioFase(pista, destino, new Set(["rojo"]), sinPorteros)).toEqual([]);
+  });
+});
+
+describe("sinJugadores", () => {
+  it("quita a los indicados de las dos alineaciones; la que se queda vacía pasa a null", () => {
+    const estado: EstadoAtaqueDefensa = {
+      activo: true,
+      fase: "ataque",
+      alineaciones: { ataque: ["a", "rojo"], defensa: ["rojo"] },
+      propuestas: { ataque: true, defensa: false },
+    };
+    expect(sinJugadores(estado, new Set(["rojo"]))).toEqual({
+      ...estado,
+      alineaciones: { ataque: ["a"], defensa: null },
+    });
+  });
+
+  it("sin nadie que quitar devuelve el mismo objeto", () => {
+    const estado = estadoInicialAtaqueDefensa();
+    expect(sinJugadores(estado, new Set(["x"]))).toBe(estado);
+  });
+});
+
+describe("paresAlAplicar", () => {
+  it("solo aplica los marcados que siguen siendo válidos con la pista de ahora", () => {
+    const vistos = [
+      { sale: "e", entra: "x", marcado: true },
+      { sale: "f", entra: "y", marcado: true },
+      { sale: "g", entra: "z", marcado: false },
+    ];
+    // Entre medias, un cambio a mano sacó a "f": su pareja ya no existe.
+    const actuales = [
+      { sale: "e", entra: "x" },
+      { sale: "g", entra: "z" },
+      { sale: "h", entra: "y" },
+    ];
+    expect(paresAlAplicar(actuales, vistos)).toEqual({
+      aceptados: [{ sale: "e", entra: "x" }],
+      rechazados: [
+        { sale: "g", entra: "z" },
+        { sale: "h", entra: "y" },
+      ],
+    });
+  });
+
+  it("aplicar tras un cambio a mano nunca deja 8 en pista", () => {
+    // Tira abierta con e por x. Luego, a mano: sale e, entra w. Siguen 7.
+    const pistaAhora = ["po", "a", "b", "c", "d", "w", "f"];
+    const destino = ["po", "a", "b", "c", "d", "x", "f"];
+    const actuales = movimientosCambioFase(pistaAhora, destino, new Set(), sinPorteros);
+    const { aceptados } = paresAlAplicar(actuales, [{ sale: "e", entra: "x", marcado: true }]);
+    expect(aceptados).toEqual([]);
+    expect(pistaTrasMovimientos(pistaAhora, aceptados)).toHaveLength(7);
+  });
+});
+
+describe("deshacerAtaqueDefensa", () => {
+  const antes: EstadoAtaqueDefensa = {
+    activo: true,
+    fase: "ataque",
+    alineaciones: { ataque: ["a"], defensa: ["d"] },
+    propuestas: { ataque: false, defensa: true },
+  };
+
+  it("cambio de fase solo (marcador): vuelve la fase, no toca alineaciones", () => {
+    const actual: EstadoAtaqueDefensa = { ...antes, fase: "defensa", alineaciones: { ataque: ["a", "e"], defensa: ["d"] } };
+    expect(deshacerAtaqueDefensa(actual, undefined, "defensa")).toEqual({ ...actual, fase: "ataque" });
+  });
+
+  it("solo restaura la alineación que cambió ese gesto; respeta ediciones posteriores de la otra", () => {
+    const despues: EstadoAtaqueDefensa = { ...antes, alineaciones: { ataque: ["a", "b"], defensa: ["d"] } };
+    // Después, desde el editor, se cambió la defensa.
+    const actual: EstadoAtaqueDefensa = {
+      ...despues,
+      alineaciones: { ataque: ["a", "b"], defensa: ["d", "z"] },
+      propuestas: { ataque: false, defensa: false },
+    };
+    expect(deshacerAtaqueDefensa(actual, { antes, despues })).toEqual({
+      ...actual,
+      alineaciones: { ataque: ["a"], defensa: ["d", "z"] },
+      propuestas: { ataque: false, defensa: false },
+    });
+  });
+
+  it("cambio del botón con movimientos: vuelve la fase y la alineación que tocó", () => {
+    const despues: EstadoAtaqueDefensa = { ...antes, fase: "defensa", propuestas: { ataque: false, defensa: false } };
+    expect(deshacerAtaqueDefensa(despues, { antes, despues }, "defensa")).toEqual(antes);
+  });
+
+  it("sin registro en memoria (tras recargar) y sin marca: no cambia nada", () => {
+    expect(deshacerAtaqueDefensa(antes, undefined)).toBe(antes);
   });
 });

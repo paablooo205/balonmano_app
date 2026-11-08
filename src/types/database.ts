@@ -221,8 +221,13 @@ export type JugadoresRow = {
 /** Toques que siguen viviendo en `estadisticas.eventos` (jsonb) tras
  * 0017_eventos.sql — no son "contadores" con equivalente en la tabla
  * `eventos`: son matices (7m provocado/cometido) o estado ligado al
- * cronómetro (entra/sale de pista, para derivar minutos jugados). */
-export type TipoEventoPartido = "siete_provocado" | "siete_cometido" | "entra_pista" | "sale_pista";
+ * cronómetro (entra/sale de pista, para derivar minutos jugados).
+ * `cambio_fase`: marca de un "⇄" ataque-defensa que solo cambió la fase (sin
+ * entradas/salidas) — sin jugador, con `ataque_defensa` = fase a la que se
+ * pasa. Existe para que "Deshacer" lo revierta (sin ella, deshacía la acción
+ * anterior). No cuenta en nada de pista/tiempos/estadísticas (todo filtra
+ * por `entra_pista`/`sale_pista`). */
+export type TipoEventoPartido = "siete_provocado" | "siete_cometido" | "entra_pista" | "sale_pista" | "cambio_fase";
 
 export type EventoPartido = {
   id: UUID;
@@ -241,8 +246,8 @@ export type EventoPartido = {
    * jugador (sustituto del excluido). Su entrada se registra con el `segundo`
    * en que acaba la exclusión: hasta entonces espera en "Excluidos". */
   cubre_exclusion?: string;
-  /** Solo en entradas/salidas hechas con el botón de cambio ataque-defensa:
-   * fase a la que se pasa con ese toque. */
+  /** Solo en entradas/salidas hechas con el botón de cambio ataque-defensa y
+   * en la marca `cambio_fase`: fase a la que se pasa con ese toque. */
   ataque_defensa?: FaseAtaqueDefensa;
   creado_en: string;
 };

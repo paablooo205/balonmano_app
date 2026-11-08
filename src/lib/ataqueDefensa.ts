@@ -86,7 +86,8 @@ export function faseSugerida(accion: { tipo: TipoEvento; equipo_origen: EquipoOr
  * Propuesta para un partido sin datos de ataque-defensa: lo del último partido
  * previo (más reciente primero) que tenga el estado guardado. Si ese partido lo
  * tenía apagado, no se propone nada. Alineaciones filtradas a los convocados de
- * hoy; las que se quedan vacías pasan a null. Sin ninguna, null.
+ * hoy; las que se quedan vacías pasan a null (sin ninguna,
+ * sigue encendido y sin alineaciones: se aprenden en este partido).
  */
 export function propuestaDesdePrevios(
   previos: { estadisticas: EstadisticasPartido | null }[],
@@ -100,7 +101,8 @@ export function propuestaDesdePrevios(
   };
   const ataque = filtrar(ultimo.alineaciones?.ataque ?? null);
   const defensa = filtrar(ultimo.alineaciones?.defensa ?? null);
-  if (!ataque && !defensa) return null;
+  // Sin ninguna alineación aprovechable sigue encendido (lo usaron la última
+  // vez): las alineaciones se aprenden de cero en este partido.
   return {
     activo: true,
     fase: "ataque",
@@ -123,6 +125,66 @@ export function conAlineacion(estado: EstadoAtaqueDefensa, fase: FaseAtaqueDefen
     alineaciones: { ...estado.alineaciones, [fase]: lista },
     propuestas: { ...estado.propuestas, [fase]: false },
   };
+}
+
+/** Quita a `ids` (p. ej. descalificados) de las dos alineaciones; la que se
+ * queda vacía pasa a null. Sin nada que quitar, el mismo objeto. */
+export function sinJugadores(estado: EstadoAtaqueDefensa, ids: Set<string>): EstadoAtaqueDefensa {
+  const tocaQuitar = (l: string[] | null) => !!l?.some((id) => ids.has(id));
+  if (!tocaQuitar(estado.alineaciones.ataque) && !tocaQuitar(estado.alineaciones.defensa)) return estado;
+  const quitar = (l: string[] | null) => {
+    if (!l) return null;
+    const r = l.filter((id) => !ids.has(id));
+    return r.length > 0 ? r : null;
+  };
+  return { ...estado, alineaciones: { ataque: quitar(estado.alineaciones.ataque), defensa: quitar(estado.alineaciones.defensa) } };
+}
+
+/** Al pulsar "Aplicar" en la tira de propuesta: los movimientos se vuelven a
+ * calcular con la pista de ese momento (`actuales`) — entre medias pudo haber
+ * un cambio a mano, una exclusión... — y de ellos solo se aplican los que el
+ * usuario dejó marcados en la tira (`vistos`). Un par que ya no es válido no
+ * se aplica nunca; uno nuevo que no vio, tampoco (cuenta como rechazado). */
+export function paresAlAplicar(
+  actuales: ParCambio[],
+  vistos: (ParCambio & { marcado: boolean })[],
+): { aceptados: ParCambio[]; rechazados: ParCambio[] } {
+  const marcado = (p: ParCambio) => vistos.some((v) => v.marcado && v.sale === p.sale && v.entra === p.entra);
+  return { aceptados: actuales.filter(marcado), rechazados: actuales.filter((p) => !marcado(p)) };
+}
+
+const mismaLista = (a: string[] | null, b: string[] | null) =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
+
+/**
+ * Estado ataque-defensa tras "Deshacer" un gesto del botón de fase o un
+ * cambio a mano con ataque-defensa activo.
+ * - `registro` (en memoria): estado justo antes y justo después del gesto.
+ *   Solo se restaura la alineación (y su marca de propuesta) que ese gesto
+ *   cambió; la otra se queda como está ahora (p. ej. editada después).
+ * - `marcaFase`: fase a la que pasó el gesto (botón ⇄); se vuelve a la otra.
+ */
+export function deshacerAtaqueDefensa(
+  actual: EstadoAtaqueDefensa,
+  registro: { antes: EstadoAtaqueDefensa | undefined; despues: EstadoAtaqueDefensa } | undefined,
+  marcaFase?: FaseAtaqueDefensa,
+): EstadoAtaqueDefensa {
+  let r = actual;
+  const antes = registro?.antes;
+  if (registro && antes) {
+    for (const f of ["ataque", "defensa"] as const) {
+      const cambio =
+        !mismaLista(antes.alineaciones[f], registro.despues.alineaciones[f]) || antes.propuestas[f] !== registro.despues.propuestas[f];
+      if (!cambio) continue;
+      r = {
+        ...r,
+        alineaciones: { ...r.alineaciones, [f]: antes.alineaciones[f] },
+        propuestas: { ...r.propuestas, [f]: antes.propuestas[f] },
+      };
+    }
+  }
+  if (marcaFase) r = { ...r, fase: faseContraria(marcaFase) };
+  return r;
 }
 
 /** Editor manual: mete o saca a un jugador de una alineación (máximo 7; el
