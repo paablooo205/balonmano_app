@@ -1735,23 +1735,23 @@ export function ContadoresEnVivo({
         compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2",
       )}
     >
-      <button onClick={onBack} aria-label="Volver a Partido" className="flex h-11 w-9 shrink-0 items-center justify-center text-white/60 hover:text-white/80">
+      <button onClick={onBack} aria-label="Volver a Partido" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-white/60 hover:text-white/80">
         <ChevronLeft size={20} className="text-[var(--color-accent)]" />
       </button>
 
       {!compacto && (
         <div className="hidden w-[240px] min-w-0 shrink items-center gap-3 lg:flex xl:w-[300px]">
           <div className="min-w-0 flex-1 border-l-[3px] border-[var(--color-accent)] pl-3">
-            <div className="truncate text-[15px] font-semibold text-white">{statusMain}</div>
-            <div className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">{statusHint}</div>
+            <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-white">{statusMain}</div>
+            <div className="mt-0.5 line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/60">{statusHint}</div>
           </div>
           {botonAnular}
         </div>
       )}
 
-      <div className={cn("flex flex-1 items-center justify-center gap-3 md:gap-5", compacto ? "min-w-[180px]" : "min-w-[230px]")}>
+      <div className={cn("flex flex-1 items-center justify-center gap-2 sm:gap-3 md:gap-5", compacto ? "min-w-[180px]" : "min-w-[230px]")}>
         <div className="min-w-0 text-right">
-          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--color-accent)]">{equipoNombre ?? "Nosotros"}</div>
+          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] sm:tracking-[0.08em]">{equipoNombre ?? "Nosotros"}</div>
           <div className={cn("stat-number leading-none text-white", compacto ? "text-[34px]" : "text-[56px]")}>{golesFavor(eventos)}</div>
           {/* Cuenta atrás de las exclusiones en curso, justo bajo nuestros goles. */}
           {excluidos.length > 0 && (
@@ -1788,7 +1788,7 @@ export function ContadoresEnVivo({
           </div>
         </div>
         <div className="min-w-0 text-left">
-          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.08em] text-white/60">{partido.rival}</div>
+          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60 sm:tracking-[0.08em]">{partido.rival}</div>
           <div className={cn("stat-number leading-none text-white/60", compacto ? "text-[34px]" : "text-[56px]")}>{golesContra(eventos)}</div>
           {/* Cuenta atrás de las exclusiones del rival, bajo sus goles. */}
           {excluidosRival.length > 0 && (
