@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { TarjetitaSancion } from "@/components/partido/TarjetitaSancion";
 import type { JugadoresRow } from "@/types/database";
 
 /**
@@ -102,10 +103,11 @@ function ChipOficial({
     if (temporizador.current !== null) window.clearTimeout(temporizador.current);
     temporizador.current = null;
   };
-  const iconos = [
-    ...Array.from({ length: sanciones.amarillas }, () => "#f0c419"),
-    ...Array.from({ length: sanciones.rojas }, () => "var(--color-accent)"),
-    ...Array.from({ length: sanciones.exclusiones }, () => "2"),
+  // Mismas tarjetitas que la tarjeta de jugador (mismo tamaño y orden).
+  const iconos: { fondo: string; borde?: string; texto?: string }[] = [
+    ...Array.from({ length: sanciones.amarillas }, () => ({ fondo: "#f0c419" })),
+    ...Array.from({ length: sanciones.rojas }, () => ({ fondo: "var(--color-accent)" })),
+    ...Array.from({ length: sanciones.exclusiones }, () => ({ fondo: "#0d0d0f", borde: "rgba(255,255,255,.85)", texto: "2" })),
   ];
   const resumen = [
     sanciones.amarillas > 0 && `${sanciones.amarillas} amarilla${sanciones.amarillas === 1 ? "" : "s"}`,
@@ -169,19 +171,8 @@ function ChipOficial({
       </span>
       {iconos.length > 0 && (
         <span className="pointer-events-none absolute right-1 top-1 flex items-start" aria-hidden>
-          {iconos.map((c, i) => (
-            <span
-              key={i}
-              className="stat-number flex h-[12px] w-[9px] items-center justify-center rounded-[2px] text-[8px] leading-none text-white shadow-[0_1px_2px_rgba(0,0,0,.5)]"
-              style={{
-                backgroundColor: c === "2" ? "#0d0d0f" : c,
-                border: c === "2" ? "1px solid rgba(255,255,255,.85)" : undefined,
-                marginLeft: i > 0 ? -4 : 0,
-                transform: `rotate(${[-7, 5, 11, -2][i % 4]}deg)`,
-              }}
-            >
-              {c === "2" ? "2" : ""}
-            </span>
+          {iconos.map((s, i) => (
+            <TarjetitaSancion key={i} indice={i} {...s} />
           ))}
         </span>
       )}
@@ -220,6 +211,9 @@ function EditorNombre({
         value={valor}
         onChange={(e) => setValor(e.target.value)}
         onKeyDown={(e) => {
+          // Que ninguna tecla llegue a los atajos globales de la pantalla en
+          // vivo ("z" = deshacer): escribir "Gonzalo" borraba acciones.
+          e.stopPropagation();
           if (e.key === "Escape") onCancelar();
         }}
         maxLength={30}

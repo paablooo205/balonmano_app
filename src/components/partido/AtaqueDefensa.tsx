@@ -337,3 +337,64 @@ export function EditorAlineaciones({
     </div>
   );
 }
+
+/** Al encender ataque-defensa con el partido ya empezado: "¿Estáis atacando
+ * o defendiendo?" con dos botones grandes. Cerrar (o tocar fuera) lo deja
+ * apagado. */
+export function PreguntaFase({
+  compacto,
+  onElegir,
+  onCerrar,
+}: {
+  compacto: boolean;
+  onElegir: (fase: FaseAtaqueDefensa) => void;
+  onCerrar: () => void;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCerrar();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pregunta-fase-titulo"
+        className="flex w-full max-w-[480px] flex-col overflow-hidden rounded-[14px] border border-white/[.12] bg-[var(--color-ink)] shadow-[0_12px_40px_rgba(0,0,0,.6)]"
+      >
+        <div className={cn("flex items-center gap-2 border-b border-white/[.09]", compacto ? "px-3 py-1.5" : "px-4 py-3")}>
+          <div className="min-w-0 flex-1">
+            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-accent)]">Cambios ataque-defensa</div>
+            <div
+              id="pregunta-fase-titulo"
+              className={cn("font-display font-bold uppercase leading-none text-white", compacto ? "text-[20px]" : "text-[26px]")}
+            >
+              ¿Estáis atacando o defendiendo?
+            </div>
+          </div>
+          <button type="button" onClick={onCerrar} aria-label="Cerrar" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-white/70">
+            <X size={18} />
+          </button>
+        </div>
+        <div className={cn("grid grid-cols-2 gap-2", compacto ? "p-2" : "p-4")}>
+          {(["ataque", "defensa"] as const).map((fase) => (
+            <button
+              key={fase}
+              type="button"
+              autoFocus={fase === "ataque"}
+              onClick={() => onElegir(fase)}
+              className={cn(
+                "flex items-center justify-center rounded-[15px] font-display font-bold uppercase leading-none transition-transform active:scale-[0.97]",
+                compacto ? "h-16 text-[22px]" : "h-24 text-[30px]",
+                fase === "ataque" ? "bg-[var(--color-accent)] text-white" : "bg-white text-[var(--color-ink)]",
+              )}
+            >
+              {fase === "ataque" ? "Atacando" : "Defendiendo"}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

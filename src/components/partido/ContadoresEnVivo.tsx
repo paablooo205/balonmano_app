@@ -43,11 +43,13 @@ import {
   titularesDe,
   exclusionesActivas,
   tiempoDePista,
+  jugadoresDescalificados,
   tiemposMuertosRestantes,
   type ExclusionActiva,
   type BotonTiro,
 } from "@/lib/partidoStats";
 import { cn } from "@/lib/utils";
+import { esObjetivoEditable } from "@/lib/teclado";
 import {
   alineacionConfirmada,
   alternarEnAlineacion,
@@ -58,10 +60,14 @@ import {
   movimientosCambioFase,
   pistaTrasMovimientos,
   propuestaDesdePrevios,
+  paresAlAplicar,
+  sinJugadores,
+  deshacerAtaqueDefensa,
   type ParCambio,
 } from "@/lib/ataqueDefensa";
-import { BotonCambioFase, EditorAlineaciones, InterruptorAtaqueDefensa, TiraPropuesta } from "@/components/partido/AtaqueDefensa";
+import { BotonCambioFase, EditorAlineaciones, InterruptorAtaqueDefensa, PreguntaFase, TiraPropuesta } from "@/components/partido/AtaqueDefensa";
 import { BloqueCuerpoTecnico, SelectorCumpleExclusion, type SancionesOficial } from "@/components/partido/CuerpoTecnico";
+import { TarjetitaSancion } from "@/components/partido/TarjetitaSancion";
 import type {
   ColorTarjeta,
   EquipoOrigenEvento,
@@ -113,6 +119,7 @@ export function ContadoresEnVivo({
   onActualizado,
   onEventosActualizados,
   onBack,
+  onCuerpoTecnicoActualizado,
 }: {
   partido: PartidosRow;
   equipoNombre?: string;
@@ -123,6 +130,9 @@ export function ContadoresEnVivo({
   onActualizado: (p: PartidosRow) => void;
   onEventosActualizados: (eventos: EventosRow[]) => void;
   onBack: () => void;
+  /** Nombres de los oficiales tras leerlos o editarlos aquí: la página los
+   * pasa a la ficha técnica sin recargar. */
+  onCuerpoTecnicoActualizado?: (nombres: string[]) => void;
 }) {
   useFullscreenHorizontal();
   const compacto = useMovilHorizontal();
@@ -145,12 +155,17 @@ export function ContadoresEnVivo({
   const [propuestaPrevia, setPropuestaPrevia] = useState<EstadoAtaqueDefensa | null>(null);
   /** Momento del último aviso de "toca cambiar de fase" (el botón se ilumina unos segundos). */
   const [avisoFase, setAvisoFase] = useState<number | null>(null);
+  /** Tira de propuesta abierta: fase destino y los cambios que se enseñaron
+   * (con su marca). Al aplicar se recalculan con la pista de ese momento; se
+   * cierra sola con cualquier cambio de pista, sanción o "Deshacer". */
   const [tiraPropuesta, setTiraPropuesta] = useState<{
     fase: FaseAtaqueDefensa;
-    base: EstadoAtaqueDefensa;
     pares: (ParCambio & { marcado: boolean })[];
   } | null>(null);
   const [editorAlineaciones, setEditorAlineaciones] = useState(false);
+  /** Encender ataque-defensa con el partido ya empezado: "¿Estáis atacando o
+   * defendiendo?" en vez de dar por hecho que se ataca. */
+  const [preguntaFase, setPreguntaFase] = useState(false);
   // Cuerpo técnico (0037): nombres de los dos oficiales de banquillo, oficial
   // seleccionado (en vez de un jugador: solo Amarilla / 2' / Roja), selector
   // de quién cumple su 2' y edición del nombre (pulsación larga).
@@ -159,10 +174,13 @@ export function ContadoresEnVivo({
   const [selectorCumple, setSelectorCumple] = useState(false);
   const [editandoOficial, setEditandoOficial] = useState<1 | 2 | null>(null);
   const [errorOficial, setErrorOficial] = useState<string | null>(null);
-  /** Estado ataque-defensa previo a cada cambio (por `grupo`), para que
-   * "Deshacer" lo devuelva. Solo en memoria: tras recargar, deshacer un
-   * cambio del botón solo devuelve la fase. */
-  const estadoAntesDeGrupo = useRef(new Map<string, EstadoAtaqueDefensa | undefined>());
+  /** Estado ataque-defensa antes y después de cada cambio (por `grupo`, o id
+   * de la marca `cambio_fase`), para que "Deshacer" devuelva solo lo que ese
+   * gesto cambió. Solo en memoria: tras recargar, deshacer un cambio del
+   * botón solo devuelve la fase. */
+  const estadoAntesDeGrupo = useRef(
+    new Map<string, { antes: EstadoAtaqueDefensa | undefined; despues: EstadoAtaqueDefensa }>(),
+  );
   const cronometro = partido.estadisticas.cronometro;
   const eventosJsonb = partido.estadisticas.eventos ?? [];
   const duracionParteMin = partido.duracion_parte_min;
@@ -228,10 +246,13 @@ export function ContadoresEnVivo({
       .then(({ data, error }) => {
         if (cancelado || error || !data || !Array.isArray(data.cuerpo_tecnico)) return;
         setCuerpoTecnico(data.cuerpo_tecnico);
+        onCuerpoTecnicoActualizado?.(data.cuerpo_tecnico);
       });
     return () => {
       cancelado = true;
     };
+    // Solo al cambiar de equipo: el callback de la página no es estable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [partido.equipo_id]);
   const nombresOficiales: [string, string] = [nombreOficial(cuerpoTecnico, 1), nombreOficial(cuerpoTecnico, 2)];
 
@@ -376,7 +397,9 @@ export function ContadoresEnVivo({
   const toquesJsonb: ToqueUnificado[] = eventosJsonb.filter((e) => !e.grupo).map((e) => ({
     id: e.id,
     origen: "jsonb",
-    label: ETIQUETAS_EVENTO_JSONB[e.tipo],
+    // "⇄" sin movimientos: solo cambia la fase.
+    ...(e.tipo === "cambio_fase" ? { quien: "Ataque-defensa" } : {}),
+    label: e.tipo === "cambio_fase" && e.ataque_defensa ? `Pasa a ${e.ataque_defensa}` : ETIQUETAS_EVENTO_JSONB[e.tipo],
     color:
       e.tipo === "siete_provocado"
         ? "var(--color-success)"
@@ -519,6 +542,7 @@ export function ContadoresEnVivo({
     // Sin huecos al final: ["Oscar", ""] se guarda como ["Oscar"].
     while (nuevo.length > 0 && nuevo[nuevo.length - 1] === "") nuevo.pop();
     setCuerpoTecnico(nuevo);
+    onCuerpoTecnicoActualizado?.(nuevo);
     setErrorOficial(null);
     try {
       const { error } = await supabase.from("equipos").update({ cuerpo_tecnico: nuevo }).eq("id", partido.equipo_id);
@@ -640,6 +664,8 @@ export function ContadoresEnVivo({
       return;
     }
     if (!jugadorSel) return;
+    // Una sanción cambia quién puede entrar: la tira abierta ya no vale.
+    setTiraPropuesta(null);
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
@@ -669,6 +695,7 @@ export function ContadoresEnVivo({
   function registrarExclusionOficial(jugadorId: string) {
     setSelectorCumple(false);
     if (finalizado || !oficialSel) return;
+    setTiraPropuesta(null);
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
@@ -696,6 +723,7 @@ export function ContadoresEnVivo({
    * atrás bajo los goles del rival y alimenta la superioridad numérica. */
   function registrarExclusionRival() {
     if (finalizado) return;
+    setTiraPropuesta(null);
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
@@ -753,6 +781,7 @@ export function ContadoresEnVivo({
   function registrarTarjeta(color: ColorTarjeta) {
     if (finalizado || (!jugadorSel && !oficialSel)) return;
     if (oficialSel && color === "azul") return;
+    setTiraPropuesta(null);
     const nuevo: EventosRow = {
       id: crypto.randomUUID(),
       equipo_id: partido.equipo_id,
@@ -797,8 +826,12 @@ export function ContadoresEnVivo({
     opciones: { ataqueDefensa?: EstadoAtaqueDefensa; marca?: FaseAtaqueDefensa } = {},
   ) {
     if (finalizado || movimientos.length === 0) return;
+    // Cualquier cambio de pista invalida la tira de propuesta abierta.
+    setTiraPropuesta(null);
     const grupo = movimientos.length > 1 ? crypto.randomUUID() : undefined;
-    if (grupo && opciones.ataqueDefensa) estadoAntesDeGrupo.current.set(grupo, ad ?? undefined);
+    if (grupo && opciones.ataqueDefensa) {
+      estadoAntesDeGrupo.current.set(grupo, { antes: ad ?? undefined, despues: opciones.ataqueDefensa });
+    }
     const minuto = minutoActual(cronometro, duracionParteMin);
     const segundo = segundoActual(cronometro, duracionParteMin);
     const nuevos = movimientos.map((m) => ({
@@ -819,14 +852,34 @@ export function ContadoresEnVivo({
     });
   }
 
+  /** "⇄" que no mueve a nadie: además del nuevo estado, deja la marca
+   * `cambio_fase` en el jsonb (misma escritura) para que "Deshacer" revierta
+   * la fase en vez de borrar la acción anterior. */
+  function registrarCambioFaseSolo(nuevo: EstadoAtaqueDefensa) {
+    if (finalizado) return;
+    setTiraPropuesta(null);
+    const marca = {
+      ...crearEventoJsonb("cambio_fase", null, minutoActual(cronometro, duracionParteMin), segundoActual(cronometro, duracionParteMin)),
+      ataque_defensa: nuevo.fase,
+    };
+    estadoAntesDeGrupo.current.set(marca.id, { antes: ad ?? undefined, despues: nuevo });
+    void persistirEstadisticas({ ...partido.estadisticas, eventos: [...eventosJsonb, marca], ataqueDefensa: nuevo });
+  }
+
   // ── Ataque-defensa ────────────────────────────────────────────────────
   // Quién cuenta para las alineaciones: los de "En pista" más quien ocupa el
   // hueco de una exclusión en curso (vuelve a pista al acabar). Los excluidos
   // y sus sustitutos nunca se mueven con el botón.
   const idsPistaSeccion = () => jugadores.filter((j) => seccionDe(j.id) === "pista").map((j) => j.id);
   const idsPistaAlineacion = () => jugadores.filter((j) => seccionDe(j.id) !== "banquillo").map((j) => j.id);
+  /** Descalificados (roja personal o 3 exclusiones personales): no vuelven. */
+  const descalificados = () => jugadoresDescalificados(eventos);
   const idsIntocables = () =>
-    new Set([...huecosExclusion.map((h) => h.ocupanteId), ...huecosExclusion.map((h) => h.jugadorId)].filter((x): x is string => !!x));
+    new Set(
+      [...huecosExclusion.map((h) => h.ocupanteId), ...huecosExclusion.map((h) => h.jugadorId), ...descalificados()].filter(
+        (x): x is string => !!x,
+      ),
+    );
   const esPorteroId = (id: string) => esPortero(jugadores.find((j) => j.id === id)?.puesto ?? null);
 
   function guardarAtaqueDefensa(nuevo: EstadoAtaqueDefensa) {
@@ -836,8 +889,31 @@ export function ContadoresEnVivo({
   function alternarAtaqueDefensa() {
     setTiraPropuesta(null);
     setAvisoFase(null);
-    if (ad?.activo) guardarAtaqueDefensa({ ...ad, activo: false });
-    else guardarAtaqueDefensa({ ...(ad ?? estadoInicialAtaqueDefensa()), activo: true });
+    if (ad?.activo) {
+      guardarAtaqueDefensa({ ...ad, activo: false });
+      return;
+    }
+    // Con el partido ya empezado no se sabe en qué fase se está: se pregunta.
+    if (minutoAhora !== null || toquesDesc.length > 0) {
+      setPreguntaFase(true);
+      return;
+    }
+    guardarAtaqueDefensa({ ...(ad ?? estadoInicialAtaqueDefensa()), activo: true });
+  }
+
+  /** Respuesta a "¿Estáis atacando o defendiendo?": enciende en esa fase. Ni
+   * mueve a nadie ni aprende alineaciones (no es un "⇄"). */
+  function encenderEnFase(fase: FaseAtaqueDefensa) {
+    setPreguntaFase(false);
+    guardarAtaqueDefensa({ ...(ad ?? estadoInicialAtaqueDefensa()), activo: true, fase });
+  }
+
+  /** Estado de partida para un "⇄" con la pista de ahora: la fase de la que
+   * se sale aún sin alineación queda con quienes la estaban jugando (para que
+   * el botón sepa volver), y los descalificados salen de las dos. */
+  function baseCambioFase(actual: EstadoAtaqueDefensa): EstadoAtaqueDefensa {
+    const base = actual.alineaciones[actual.fase] ? actual : conAlineacion(actual, actual.fase, idsPistaAlineacion());
+    return sinJugadores(base, descalificados());
   }
 
   /** Botón "⇄": compara la pista con la alineación de la fase destino y hace
@@ -852,12 +928,10 @@ export function ContadoresEnVivo({
     setCambioArmado(null);
     setAvisoFase(null);
     const destino = faseContraria(ad.fase);
-    // La fase de la que se sale aún sin alineación: queda la de quienes la
-    // estaban jugando, para que el botón sepa volver.
-    const base = ad.alineaciones[ad.fase] ? ad : conAlineacion(ad, ad.fase, idsPistaAlineacion());
+    const base = baseCambioFase(ad);
     const pares = movimientosCambioFase(idsPistaSeccion(), base.alineaciones[destino], idsIntocables(), esPorteroId);
     if (base.propuestas[destino] && pares.length > 0) {
-      setTiraPropuesta({ fase: destino, base, pares: pares.map((p) => ({ ...p, marcado: true })) });
+      setTiraPropuesta({ fase: destino, pares: pares.map((p) => ({ ...p, marcado: true })) });
       return;
     }
     const confirmado = base.propuestas[destino] ? conAlineacion(base, destino, base.alineaciones[destino]) : base;
@@ -866,7 +940,7 @@ export function ContadoresEnVivo({
 
   function aplicarCambioFase(nuevo: EstadoAtaqueDefensa, pares: ParCambio[]) {
     if (pares.length === 0) {
-      guardarAtaqueDefensa(nuevo);
+      registrarCambioFaseSolo(nuevo);
       return;
     }
     registrarPista(
@@ -878,22 +952,29 @@ export function ContadoresEnVivo({
     );
   }
 
+  /** "Aplicar" de la tira: los cambios se recalculan con la pista, los
+   * excluidos/descalificados y el estado de AHORA (entre medias pudo haber un
+   * cambio a mano, un 2'...); de la tira solo cuenta qué dejó marcado el
+   * usuario. Así nunca quedan 8 en pista ni entra un excluido. */
   function aplicarPropuesta() {
     if (!tiraPropuesta) return;
-    const { fase, base, pares } = tiraPropuesta;
-    const aceptados = pares.filter((p) => p.marcado);
-    const rechazados = pares.filter((p) => !p.marcado);
-    const confirmada = alineacionConfirmada(base.alineaciones[fase] ?? [], rechazados);
+    const { fase, pares: vistos } = tiraPropuesta;
     setTiraPropuesta(null);
+    if (!ad?.activo || ad.fase === fase || finalizado) return;
+    const base = baseCambioFase(ad);
+    const actuales = movimientosCambioFase(idsPistaSeccion(), base.alineaciones[fase], idsIntocables(), esPorteroId);
+    const { aceptados, rechazados } = paresAlAplicar(actuales, vistos);
+    const confirmada = alineacionConfirmada(base.alineaciones[fase] ?? [], rechazados);
     aplicarCambioFase({ ...conAlineacion(base, fase, confirmada), fase }, aceptados);
   }
 
   /** "Ninguno": olvida la propuesta de esa fase (aprende de cero) y solo cambia la fase. */
   function descartarPropuesta() {
     if (!tiraPropuesta) return;
-    const { fase, base } = tiraPropuesta;
+    const { fase } = tiraPropuesta;
     setTiraPropuesta(null);
-    guardarAtaqueDefensa({ ...conAlineacion(base, fase, null), fase });
+    if (!ad?.activo || ad.fase === fase || finalizado) return;
+    registrarCambioFaseSolo({ ...conAlineacion(baseCambioFase(ad), fase, null), fase });
   }
 
   function editarAlineacion(fase: FaseAtaqueDefensa, id: string) {
@@ -1000,27 +1081,20 @@ export function ContadoresEnVivo({
   function deshacer() {
     if (toquesDesc.length === 0) return;
     const ultimo = toquesDesc[0];
+    setTiraPropuesta(null);
     if (ultimo.origen === "tabla") {
       onEventosActualizados(eventos.filter((e) => e.id !== ultimo.id));
       void borrarEvento(ultimo.id);
     } else {
       // `ultimo.id` es el id del toque, o el `grupo` si fue un cambio/titulares.
-      // Un cambio del botón ataque-defensa devuelve también la fase anterior;
-      // uno a mano con ataque-defensa activo, las alineaciones de antes.
-      const marcaFase = eventosJsonb.find((e) => e.grupo === ultimo.id && e.ataque_defensa)?.ataque_defensa;
+      // Un cambio del botón ataque-defensa (con movimientos o solo la marca
+      // `cambio_fase`) devuelve también la fase anterior; él y uno a mano con
+      // ataque-defensa activo, la alineación que cambiaron (solo esa).
+      const marcaFase = eventosJsonb.find((e) => (e.grupo === ultimo.id || e.id === ultimo.id) && e.ataque_defensa)?.ataque_defensa;
       const actual = partido.estadisticas.ataqueDefensa;
-      let ataqueDefensa = actual;
-      if (actual && estadoAntesDeGrupo.current.has(ultimo.id)) {
-        const antes = estadoAntesDeGrupo.current.get(ultimo.id);
-        estadoAntesDeGrupo.current.delete(ultimo.id);
-        ataqueDefensa = antes
-          ? { ...actual, alineaciones: antes.alineaciones, propuestas: antes.propuestas, fase: marcaFase ? antes.fase : actual.fase }
-          : marcaFase
-            ? { ...actual, fase: faseContraria(marcaFase) }
-            : actual;
-      } else if (actual && marcaFase) {
-        ataqueDefensa = { ...actual, fase: faseContraria(marcaFase) };
-      }
+      const registro = estadoAntesDeGrupo.current.get(ultimo.id);
+      estadoAntesDeGrupo.current.delete(ultimo.id);
+      const ataqueDefensa = actual ? deshacerAtaqueDefensa(actual, registro, marcaFase) : actual;
       void persistirEstadisticas({
         ...partido.estadisticas,
         eventos: eventosJsonb.filter((e) => e.id !== ultimo.id && e.grupo !== ultimo.id),
@@ -1031,6 +1105,9 @@ export function ContadoresEnVivo({
 
   useEffect(() => {
     function onKey(ev: KeyboardEvent) {
+      // Escribiendo (p. ej. el nombre de un oficial) ningún atajo vale: una
+      // "z" borraba la última acción real del partido.
+      if (esObjetivoEditable(ev.target)) return;
       if (ev.key === "z" || ev.key === "Z") deshacer();
       if (ev.code === "Space" && ev.target === document.body) {
         ev.preventDefault();
@@ -1085,10 +1162,11 @@ export function ContadoresEnVivo({
    * total jugado en el partido en mm:ss — también en pista, donde incluye el
    * tramo en curso y avanza con el reloj (punto verde); antes mostraba solo
    * el tramo actual y volvía a 0:00 en cada entrada. "Sin jugar" si aún no
-   * ha pisado la pista. */
+   * ha pisado la pista. Sin los 2' que cumple (suyos o de un oficial),
+   * igual que la analítica: excluido no juega aunque siga "en pista". */
   const tiempoTarjeta = (jugadorId: string): { texto: string; enPista: boolean } | null => {
     if (!conRegistroPista || eligiendoTitulares) return null;
-    const { totalSeg, tramoSeg } = tiempoDePista(eventosJsonb, jugadorId, segundoActual(cronometro, duracionParteMin));
+    const { totalSeg, tramoSeg } = tiempoDePista(eventosJsonb, jugadorId, segundoActual(cronometro, duracionParteMin), eventos);
     if (tramoSeg !== null) return { texto: formatoReloj(totalSeg), enPista: true };
     return { texto: totalSeg > 0 ? formatoReloj(totalSeg) : "Sin jugar", enPista: false };
   };
@@ -1928,6 +2006,9 @@ export function ContadoresEnVivo({
       onCerrar={() => setEditorAlineaciones(false)}
     />
   );
+  const preguntaFaseEl = preguntaFase && !adActivo && (
+    <PreguntaFase compacto={compacto} onElegir={encenderEnFase} onCerrar={() => setPreguntaFase(false)} />
+  );
 
   // ── Móvil apaisado: pantalla fija a 4 columnas, sin scroll de página. Solo
   // la lista de jugadores y la cronología se desplazan dentro de su columna.
@@ -1942,6 +2023,7 @@ export function ContadoresEnVivo({
         {overlayTiempoMuerto}
         {editorEl}
         {selectorCumpleEl}
+        {preguntaFaseEl}
         <div className="shrink-0">{barraEstado}</div>
         <div className="relative grid min-h-0 flex-1 grid-cols-[112px_minmax(0,1fr)_minmax(0,250px)_132px] grid-rows-[minmax(0,1fr)] gap-2.5 p-2">
           {/* 8px de padding + 112px de columna + 10px de hueco. */}
@@ -1964,6 +2046,7 @@ export function ContadoresEnVivo({
       {overlayTiempoMuerto}
       {editorEl}
       {selectorCumpleEl}
+      {preguntaFaseEl}
       {/* Sticky: en el layout con scroll (móvil en vertical) la barra de
           estado/aviso se queda arriba; en pantalla fija ya no se mueve nada. */}
       <div className="sticky top-0 z-10 shrink-0">{barraEstado}</div>
@@ -2241,31 +2324,5 @@ function ChipJugador({
         )}
       </span>
     </button>
-  );
-}
-
-/** Inclinaciones de cada tarjetita, en orden: distintas entre sí para que el
- * montón se vea "dejado" a mano, como un abanico suelto, no alineado. */
-const GIROS_TARJETITA = [-7, 5, 11, -2, 8, -5];
-
-/**
- * Tarjetita de amonestación para la esquina de la tarjeta de jugador: forma
- * de tarjeta de árbitro (vertical, esquinas apenas redondeadas) con sombra
- * suave. Varias se solapan ~4px, cada una con su giro — discreto, no un badge.
- */
-function TarjetitaSancion({ fondo, borde, texto, indice }: { fondo: string; borde?: string; texto?: string; indice: number }) {
-  return (
-    <span
-      className="stat-number flex h-[14px] w-[10px] items-center justify-center rounded-[2px] text-[9px] leading-none text-white shadow-[0_1px_2px_rgba(0,0,0,.5)]"
-      style={{
-        backgroundColor: fondo,
-        border: borde ? `1px solid ${borde}` : undefined,
-        transform: `rotate(${GIROS_TARJETITA[indice % GIROS_TARJETITA.length]}deg)`,
-        marginLeft: indice > 0 ? -4 : 0,
-        zIndex: indice,
-      }}
-    >
-      {texto}
-    </span>
   );
 }

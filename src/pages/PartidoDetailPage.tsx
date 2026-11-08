@@ -33,6 +33,10 @@ export function PartidoDetailPage() {
     vistaParam === "ficha" || vistaParam === "live" || vistaParam === "convocatoria" ? vistaParam : "info",
   );
   const [editando, setEditando] = useState(false);
+  // Nombres de los oficiales editados en el registro en vivo: llegan a la
+  // ficha técnica sin recargar (el `equipo` del contexto no se refresca).
+  const [cuerpoTecnicoVivo, setCuerpoTecnicoVivo] = useState<string[] | null>(null);
+  const cuerpoTecnico = cuerpoTecnicoVivo ?? equipo?.cuerpo_tecnico;
 
   async function cargar() {
     if (!partidoId) return;
@@ -157,7 +161,8 @@ export function PartidoDetailPage() {
       <ContadoresEnVivo
         partido={partido}
         equipoNombre={equipo?.nombre}
-        cuerpoTecnico={equipo?.cuerpo_tecnico}
+        cuerpoTecnico={cuerpoTecnico}
+        onCuerpoTecnicoActualizado={setCuerpoTecnicoVivo}
         jugadores={jugadoresConvocados}
         eventos={eventos}
         onActualizado={setPartido}
@@ -186,7 +191,7 @@ export function PartidoDetailPage() {
           jugadores={jugadores}
           eventos={eventos}
           nombreEquipo={equipo?.nombre ?? "Equipo"}
-          cuerpoTecnico={equipo?.cuerpo_tecnico}
+          cuerpoTecnico={cuerpoTecnico}
           onActualizado={setPartido}
         />
       </div>
