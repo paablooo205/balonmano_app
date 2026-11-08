@@ -97,6 +97,13 @@ export function jugadoresDescalificados(eventos: EventosRow[]): Set<string> {
   return fuera;
 }
 
+/** 2' de los oficiales del banquillo (los cumpla quien los cumpla): no son
+ * de ningún jugador, pero sí del equipo — la fila "Total equipo" del PDF los
+ * suma para cuadrar con el bloque de sanciones. */
+export function exclusionesDeOficiales(eventos: EventosRow[]): number {
+  return eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && esDeOficial(e)).length;
+}
+
 /** Exclusiones de 2' NUESTRAS — las del rival (botón "2' rival", sin
  * jugador) van aparte y nunca suman aquí. Cuenta de equipo: incluye las de
  * los oficiales (el equipo juega con uno menos igual); para las de un

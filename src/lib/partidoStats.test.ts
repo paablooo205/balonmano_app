@@ -3,6 +3,7 @@ import {
   accionesDeJugador,
   BOTONES_TIRO_RIVAL,
   esDeOficial,
+  exclusionesDeOficiales,
   nombreOficial,
   tarjetas,
   etiquetaTiro,
@@ -315,6 +316,23 @@ describe("tiempoDePista descuenta los 2' que cumple el jugador", () => {
     const conSalida: EventoPartido[] = [...jsonb, { id: "2", tipo: "sale_pista", jugador_id: "a", minuto: 4, segundo: 200, creado_en: "2026-01-01T00:03:20Z" }];
     const exc = [evento({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 300 })];
     expect(tiempoDePista(conSalida, "a", 600, exc).totalSeg).toBe(200);
+  });
+});
+
+describe("exclusionesDeOficiales", () => {
+  it("cuenta los 2' propios con oficial (los cumpla quien los cumpla); ni los de jugadores ni los del rival", () => {
+    const evs = [
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "a", oficial: 1 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "b", oficial: 2 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "a" }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: null, equipo_origen: "rival" }),
+      evento({ tipo: "tarjeta", resultado: null, color_tarjeta: "roja", oficial: 1 }),
+    ];
+    expect(exclusionesDeOficiales(evs)).toBe(2);
+    // Filas de jugador (sin las de oficial) + oficiales = todas las del equipo.
+    expect(evs.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && !esDeOficial(e)).length + exclusionesDeOficiales(evs)).toBe(
+      exclusiones(evs),
+    );
   });
 });
 

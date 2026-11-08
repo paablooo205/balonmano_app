@@ -6,6 +6,7 @@ import {
   eficaciaLanzamiento,
   eficaciaPorOrigenes,
   esDeOficial,
+  exclusionesDeOficiales,
   esPortero,
   golesContra,
   golesFavor,
@@ -127,7 +128,7 @@ export function FichaPartidoPdf({
         perdidas: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio" && e.jugador_id === j.id).length,
         robos: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "rival" && e.jugador_id === j.id).length,
         // Sin los 2' de un oficial que cumpla él: no son sanción suya (sí
-        // suman en el total de exclusiones del equipo, más abajo).
+        // suman en "Total equipo", más abajo).
         exclusiones: eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && e.jugador_id === j.id && !esDeOficial(e)).length,
         minutos: minutosJugados(eventosJsonb, j.id, duracionTotalMin),
       };
@@ -176,7 +177,10 @@ export function FichaPartidoPdf({
       exclusiones: acc.exclusiones + f.exclusiones,
       minutos: acc.minutos + f.minutos,
     }),
-    { goles: 0, fallos: 0, perdidas: 0, robos: 0, exclusiones: 0, minutos: 0 },
+    // Los 2' de los oficiales no tienen fila (no son de ningún jugador) pero
+    // sí son del equipo: el total parte de ellos para cuadrar con el bloque
+    // de sanciones (que cuenta todas las exclusiones propias).
+    { goles: 0, fallos: 0, perdidas: 0, robos: 0, exclusiones: exclusionesDeOficiales(eventos), minutos: 0 },
   );
   const totalIntentos = totalEquipo.goles + totalEquipo.fallos;
   const totalEquipoFila = {
