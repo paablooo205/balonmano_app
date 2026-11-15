@@ -54,6 +54,32 @@ export type AnalisisJugador = {
   portero: null | { paradas: number; tirosAPuerta: number; evitados: number; sieteParados: number; sieteRecibidos: number; zonas: MapaPorteria };
 };
 
+/** Reparte filas con decimales en goles enteros que suman el total
+ * redondeado (método del resto mayor). Una fila sin acciones o exactamente 0
+ * es siempre 0 y no recibe resto. */
+export function repartirSaldo(filas: { clave: ClaveSaldo; valor: number; acciones: number }[]): { clave: ClaveSaldo; goles: number }[] {
+  const total = redondear(filas.reduce((s, f) => s + f.valor, 0));
+  const elegible = (f: (typeof filas)[number]) => f.acciones > 0 && f.valor !== 0;
+  const base = filas.map((f) => (elegible(f) ? Math.floor(f.valor) : 0));
+  let falta = total - base.reduce((s, b) => s + b, 0);
+  const orden = filas
+    .map((f, i) => ({ i, resto: f.valor - base[i] }))
+    .filter(({ i }) => elegible(filas[i]))
+    .sort((a, b) => b.resto - a.resto || a.i - b.i);
+  for (const { i } of orden) {
+    if (falta <= 0) break;
+    base[i]++;
+    falta--;
+  }
+  // Por si una fila no elegible no fuera exactamente 0: se quita de los restos menores.
+  for (const { i } of [...orden].reverse()) {
+    if (falta >= 0) break;
+    base[i]--;
+    falta++;
+  }
+  return filas.map((f, i) => ({ clave: f.clave, goles: base[i] === 0 ? 0 : base[i] }));
+}
+
 export function analizarJugador(
   f: AnalisisFicha,
   jugadorId: string,
@@ -110,21 +136,24 @@ export function analizarJugador(
       }
     : null;
 
-  // ── Saldo, el mismo que su tarjeta, desglosado en goles enteros: cada
-  // fila se redondea y "su tiro" se lleva el resto, para que sumen lo mismo
-  // que la tarjeta (y la frase del tiro diga la misma cifra que su fila).
+  // ── Saldo, el mismo que su tarjeta, desglosado en goles enteros que suman
+  // lo mismo que la tarjeta (resto mayor). La frase del tiro usa su fila.
   const normalTiro = fila.normalAcierto;
-  const otrasFilas = (
-    [
-      ["robos", fila.saldo.robos],
-      ["perdidas", fila.saldo.perdidas],
-      ["fallos", fila.saldo.fallos],
-    ] as const
-  ).flatMap(([clave, g]) => (g == null ? [] : [{ clave, goles: redondear(g) }]));
-  const golesMasQueSuele = redondear(fila.impacto) - otrasFilas.reduce((s, x) => s + x.goles, 0);
   const saldo: AnalisisJugador["saldo"] = porteroFila
     ? [{ clave: "porteria", goles: redondear(porteroFila.evitados) }]
-    : [{ clave: "tiro", goles: golesMasQueSuele }, ...otrasFilas];
+    : repartirSaldo([
+        { clave: "tiro", valor: fila.saldo.tiro, acciones: fila.tiros },
+        ...(
+          [
+            ["robos", fila.saldo.robos, fila.robos],
+            ["perdidas", fila.saldo.perdidas, fila.perdidas],
+            ["fallos", fila.saldo.fallos, fila.trasFallos?.total ?? 0],
+          ] as const
+        ).flatMap(([clave, valor, acciones]) => (valor == null ? [] : [{ clave, valor, acciones }])),
+      ]);
+  const golesMasQueSuele = saldo.find((x) => x.clave === "tiro")?.goles ?? 0;
+  // El tono del bloque de tiro sale de esa misma cifra: frase y chip no se contradicen.
+  const tonoTiro: TonoComparacion = golesMasQueSuele > 0 ? "bueno" : golesMasQueSuele < 0 ? "malo" : "igual";
 
   // ── Balón: sus acciones con su consecuencia.
   const c = f.consecuencias.disponible ? f.consecuencias.valor : null;
@@ -192,8 +221,8 @@ export function analizarJugador(
       goles: fila.goles,
       tiros: fila.tiros,
       normal: normalTiro,
-      tono: fila.tono,
-      certeza: fila.certeza,
+      tono: tonoTiro,
+      certeza: tonoTiro !== "igual" && tonoTiro === fila.tono ? fila.certeza : null,
       vias,
       golesMasQueSuele,
       conHistorial: fila.conHistorial,

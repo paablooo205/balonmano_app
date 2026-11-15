@@ -3,7 +3,7 @@ import type { EventosRow, PartidosRow } from "@/types/database";
 import { K_PRIOR } from "./constantes";
 import { analizarFicha } from "./ficha";
 import { ev, partidoFixture, tiro } from "./fixtures";
-import { analizarJugador, fraseConSin, fraseTendencia, textoAciertoJugador, titularJugador, type PuntoTendencia } from "./jugador";
+import { analizarJugador, fraseConSin, fraseTendencia, repartirSaldo, textoAciertoJugador, titularJugador, type PuntoTendencia } from "./jugador";
 import { redondear } from "./textos";
 import { estimarTasa } from "./xg";
 
@@ -50,8 +50,9 @@ describe("panel del jugador", () => {
     expect(j.tiro.vias[0].normal).toBeCloseTo(esperado);
     expect(j.fila.normalAcierto).toBeCloseTo(esperado);
     expect(j.fila.saldo.tiro).toBeCloseTo(6 - 6 * esperado);
-    // La frase sale de la misma cifra que la fila "Su tiro".
-    expect(j.tiro.golesMasQueSuele).toBe(fila("tiro"));
+    // La frase dice la cifra de la fila "Su tiro" (sin restos de otras filas).
+    expect(fila("tiro")).toBe(redondear(6 - 6 * esperado));
+    expect(j.tiro.tono).toBe("bueno"); // el chip del bloque va con la frase
     expect(textoAciertoJugador(j.tiro.golesMasQueSuele, true)).toBe(`Marcó ${fila("tiro")} goles más de lo que suele con esos tiros`);
   });
 
@@ -108,5 +109,63 @@ describe("portero o jugador de campo", () => {
     const f = analizarFicha(p, evs, { partidos: [p], eventosPorPartido: new Map([["p1", evs]]) });
     expect(f.jugadores.find((x) => x.jugadorId === "jon")!.portero).toBeNull();
     expect(f.jugadores.find((x) => x.jugadorId === "mikel")!.portero).not.toBeNull();
+  });
+});
+
+describe("reparto del saldo en goles enteros (resto mayor)", () => {
+  it("0,4 y 0,45 suman 1: se lo lleva la fila de 0,45, no 'su tiro' por defecto", () => {
+    expect(
+      repartirSaldo([
+        { clave: "tiro", valor: 0.4, acciones: 3 },
+        { clave: "robos", valor: 0.45, acciones: 2 },
+      ]),
+    ).toEqual([
+      { clave: "tiro", goles: 0 },
+      { clave: "robos", goles: 1 },
+    ]);
+  });
+
+  it("sin tiros, 'su tiro' es 0 y nunca recibe el resto", () => {
+    expect(
+      repartirSaldo([
+        { clave: "tiro", valor: 0, acciones: 0 },
+        { clave: "robos", valor: 0.45, acciones: 1 },
+        { clave: "perdidas", valor: 0.4, acciones: 1 },
+      ]),
+    ).toEqual([
+      { clave: "tiro", goles: 0 },
+      { clave: "robos", goles: 1 },
+      { clave: "perdidas", goles: 0 },
+    ]);
+  });
+
+  it("con negativos, las filas suman el total redondeado", () => {
+    const r = repartirSaldo([
+      { clave: "tiro", valor: -2.4, acciones: 6 },
+      { clave: "robos", valor: -0.3, acciones: 1 },
+      { clave: "fallos", valor: 0.6, acciones: 4 },
+    ]);
+    expect(r.reduce((s, x) => s + x.goles, 0)).toBe(-2);
+    expect(r).toEqual([
+      { clave: "tiro", goles: -2 },
+      { clave: "robos", goles: 0 },
+      { clave: "fallos", goles: 0 },
+    ]);
+  });
+
+  it("en el panel: un jugador sin tiros nunca enseña 'Su tiro +1'", () => {
+    const p = partidoFixture({ id: "pr" });
+    const evs: EventosRow[] = [];
+    for (let i = 0; i < 3; i++) {
+      evs.push(ev({ tipo: "perdida", equipo_origen: "rival", resultado: null, segundo: 100 + i * 300, jugador_id: "asier" }));
+      evs.push(tiro("propio", i < 2 ? "gol" : "parado", { segundo: 120 + i * 300, jugador_id: "jon", origen: "pivote" }));
+      evs.push(tiro("rival", "parado", { segundo: 200 + i * 300, jugador_id: "unai", zona: 5 }));
+    }
+    const ctx = { partidos: [p], eventosPorPartido: new Map([["pr", evs]]) };
+    const fp = analizarFicha(p, evs, ctx);
+    const a = analizarJugador(fp, "asier", p, evs, ctx)!;
+    expect(a.tiro.tiros).toBe(0);
+    expect(a.saldo.find((x) => x.clave === "tiro")!.goles).toBe(0);
+    expect(a.saldo.reduce((s, x) => s + x.goles, 0)).toBe(redondear(a.fila.impacto));
   });
 });

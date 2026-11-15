@@ -11,6 +11,20 @@ import { ChipCerteza, ChipTono, SinCortarMarcadores, SinDatos } from "./Piezas";
 import { porteriaFicha } from "./porteriaFicha";
 import { FilaFactor } from "./SeccionResumen";
 
+const PARTE_SALDO: Record<string, (r: string) => string> = {
+  tiro: () => "sus goles frente a lo que suele marcar con esos tiros",
+  robos: () => "los goles tras sus robos",
+  perdidas: (r) => `los goles de ${r} tras sus pérdidas`,
+  fallos: (r) => `las contras de ${r} tras sus tiros fallados (el fallo en sí ya cuenta en su tiro)`,
+};
+
+/** Explica solo las filas que se ven. */
+function explicacionSaldo(claves: string[], rival: string): string {
+  const partes = claves.flatMap((c) => (PARTE_SALDO[c] ? [PARTE_SALDO[c](rival)] : []));
+  const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}` : (partes[0] ?? "");
+  return `Goles que sumó (a la derecha) o restó (a la izquierda), todo frente a lo normal: ${lista}.`;
+}
+
 function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="card-surface flex flex-col gap-3 p-4">
@@ -188,7 +202,7 @@ export function PanelJugadorFicha({ j, jugador, onCerrar }: { j: AnalisisJugador
               <p className="text-[12px] leading-snug text-[var(--color-text-muted)]">
                 {j.esPortero
                   ? "Goles que paró de más (o encajó de más) por dónde le tiraron."
-                  : `Goles que sumó (a la derecha) o restó (a la izquierda), todo frente a lo normal: sus goles frente a lo que suele marcar con esos tiros, los goles tras sus robos, los goles de ${eq.r} tras sus pérdidas y las contras de ${eq.r} tras sus tiros fallados (el fallo en sí ya cuenta en su tiro).`}
+                  : explicacionSaldo(j.saldo.map((x) => x.clave), eq.r)}
               </p>
               <ul>
                 {j.saldo.map((x) => (
@@ -256,7 +270,7 @@ export function PanelJugadorFicha({ j, jugador, onCerrar }: { j: AnalisisJugador
                           {nombreVia(v.via)} <span className="stat-number ml-1 text-[16px]">{v.goles}/{v.tiros}</span>
                         </span>
                         <span className="text-right text-[12px]" style={{ color: v.tono === "igual" ? "var(--color-text-muted)" : COLOR_TONO[v.tono] }}>
-                          {v.conHistorial ? `suele ${textoDeCadaDiez(v.normal)}` : `frente a lo que suele entrar al equipo desde ahí: ${textoDeCadaDiez(v.normal)}`}
+                          {v.conHistorial ? `suele marcar ${textoDeCadaDiez(v.normal)}` : `frente a lo que suele entrar al equipo desde ahí: ${textoDeCadaDiez(v.normal)}`}
                         </span>
                       </li>
                     ))}
