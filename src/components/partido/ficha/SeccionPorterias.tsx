@@ -5,6 +5,7 @@ import {
 } from "@/lib/analitica/textos";
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO, TITULAR } from "./estilo";
+import { ChipEquipo } from "./equipos";
 import { nombresDe } from "./nombres";
 import { ChipCerteza, ChipTono, SinCortarMarcadores, SinDatos } from "./Piezas";
 
@@ -61,14 +62,14 @@ function Marco({ children }: { children: ReactNode }) {
   );
 }
 
-function Porteria({ titulo, mapa, tipo }: { titulo: string; mapa: MapaPorteria; tipo: "goles" | "paradas" }) {
+function Porteria({ titulo, mapa, tipo }: { titulo: ReactNode; mapa: MapaPorteria; tipo: "goles" | "paradas" }) {
   const verbo = tipo === "goles" ? "marcamos" : "paramos";
   const mejor = zonaDestacada(mapa.celdas, "bueno");
   const peor = zonaDestacada(mapa.celdas, "malo");
   const esperado = Math.round(mapa.esperado * mapa.tiros);
   return (
     <figure className="flex min-w-0 flex-col gap-2.5">
-      <h3 className={SUBTITULO}>{titulo}</h3>
+      <h3 className={`${SUBTITULO} flex flex-wrap items-center gap-1.5`}>{titulo}</h3>
       {mapa.tiros === 0 ? (
         <SinDatos>Sin tiros a puerta con la zona apuntada.</SinDatos>
       ) : (
@@ -159,11 +160,27 @@ export function SeccionPorterias({ porterias, jugadores }: { porterias: Porteria
         </p>
         <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-3">
-            <Porteria titulo="Nuestros tiros · dónde entra" mapa={nuestrosTiros} tipo="goles" />
+            <Porteria
+              titulo={
+                <>
+                  <ChipEquipo equipo="propio" /> tira · dónde entra
+                </>
+              }
+              mapa={nuestrosTiros}
+              tipo="goles"
+            />
             <Siete s={porterias.sietePropio} tipo="propio" />
           </div>
           <div className="flex min-w-0 flex-col gap-3">
-            <Porteria titulo="Nuestra portería · dónde paramos" mapa={nuestraPorteria} tipo="paradas" />
+            <Porteria
+              titulo={
+                <>
+                  <ChipEquipo equipo="rival" /> tira · dónde paran nuestros porteros
+                </>
+              }
+              mapa={nuestraPorteria}
+              tipo="paradas"
+            />
             <Siete s={porterias.sieteRival} tipo="rival" />
           </div>
         </div>

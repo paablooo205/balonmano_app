@@ -480,13 +480,28 @@ export function titularMarcador(r: {
 const verboParcial = (favor: number, contra: number) => (favor > contra ? "ganamos" : favor < contra ? "perdimos" : "empatamos");
 
 /** "3 exclusiones nuestras y 2 suyas; con uno menos perdimos 2-5". */
-export function titularSanciones(r: {
-  propias: { exclusiones: number; favor: number; contra: number };
-  rivales: { exclusiones: number; favor: number; contra: number };
-  sanciones: unknown[];
-}): string {
+export function titularSanciones(
+  r: {
+    propias: { exclusiones: number; favor: number; contra: number };
+    rivales: { exclusiones: number; favor: number; contra: number };
+    sanciones: unknown[];
+  },
+  equipos?: NombresEquipos,
+): string {
   const { propias: p, rivales: s } = r;
   if (r.sanciones.length === 0) return "Partido sin sanciones";
+  if (equipos) {
+    // Con nombres: "4 exclusiones de Coras y 2 de Bidasoa; con uno menos perdimos 2-7".
+    const ex = (n: number) => `${n} ${n === 1 ? "exclusión" : "exclusiones"}`;
+    const partesN = [
+      p.exclusiones > 0 ? `${ex(p.exclusiones)} de ${equipos.n}` : null,
+      s.exclusiones > 0 ? (p.exclusiones > 0 ? `${s.exclusiones} de ${equipos.r}` : `${ex(s.exclusiones)} de ${equipos.r}`) : null,
+    ].filter((x): x is string => x !== null);
+    if (partesN.length === 0) return "Sin exclusiones: solo tarjetas";
+    const tituloN = capitalizar(unirY(partesN));
+    if (p.exclusiones > 0) return `${tituloN}; con uno menos ${verboParcial(p.favor, p.contra)} ${marcador(p.favor, p.contra)}`;
+    return `${tituloN}; con uno más ${verboParcial(s.favor, s.contra)} ${marcador(s.favor, s.contra)}`;
+  }
   const cuenta = (n: number, de: string) => `${n} ${n === 1 ? "exclusión" : "exclusiones"} ${de}${n === 1 ? "" : "s"}`;
   const partes = [p.exclusiones > 0 ? cuenta(p.exclusiones, "nuestra") : null, s.exclusiones > 0 ? (p.exclusiones > 0 ? `${s.exclusiones} ${s.exclusiones === 1 ? "suya" : "suyas"}` : cuenta(s.exclusiones, "suya")) : null].filter(
     (x): x is string => x !== null,
@@ -495,4 +510,39 @@ export function titularSanciones(r: {
   const titulo = capitalizar(unirY(partes));
   if (p.exclusiones > 0) return `${titulo}; con uno menos ${verboParcial(p.favor, p.contra)} ${marcador(p.favor, p.contra)}`;
   return `${titulo}; con uno más ${verboParcial(s.favor, s.contra)} ${marcador(s.favor, s.contra)}`;
+}
+
+/* ── Identidad de equipo: nombres en vez de "nuestro/suyo" ─────────────── */
+
+/** Nombre completo y corto de cada equipo ("BM Coras" / "Coras"). */
+export type NombresEquipos = { nuestro: string; rival: string; n: string; r: string };
+
+const PREFIJOS_CLUB = new Set(["bm", "b.m.", "cb", "c.b.", "cd", "c.d.", "sd", "hc", "club", "balonmano", "handball", "ud", "sc"]);
+
+/** "BM Coras" → "Coras"; "Club Balonmano Bidasoa Irun" → "Bidasoa". Para chips y textos. */
+export function nombreCortoEquipo(nombre: string): string {
+  const palabras = nombre.trim().split(/\s+/).filter(Boolean);
+  const resto = palabras.filter((p, i) => !(PREFIJOS_CLUB.has(p.toLowerCase()) && i < palabras.length - 1));
+  const primera = resto.find((p) => !PREFIJOS_CLUB.has(p.toLowerCase())) ?? palabras[0] ?? nombre;
+  return primera.length > 12 ? `${primera.slice(0, 11)}.` : primera;
+}
+
+export function nombresEquipos(nuestro: string, rival: string): NombresEquipos {
+  return { nuestro, rival, n: nombreCortoEquipo(nuestro), r: nombreCortoEquipo(rival) };
+}
+
+/** Cambia "nuestro/suyo" por el nombre de cada equipo en un texto ya redactado. */
+export function nombrar(texto: string, e: Pick<NombresEquipos, "n" | "r">): string {
+  const pares: [string, string][] = [
+    ["goles suyos", `goles de ${e.r}`],
+    ["gol suyo", `gol de ${e.r}`],
+    ["goles nuestros", `goles de ${e.n}`],
+    ["gol nuestro", `gol de ${e.n}`],
+    ["contra suya", `contra de ${e.r}`],
+    ["nuestra exclusión", `la exclusión de ${e.n}`],
+    ["su exclusión", `la exclusión de ${e.r}`],
+    ["nuestro tiempo muerto", `el tiempo muerto de ${e.n}`],
+    ["su tiempo muerto", `el tiempo muerto de ${e.r}`],
+  ];
+  return pares.reduce((s, [a, b]) => s.split(a).join(b), texto);
 }

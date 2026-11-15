@@ -4,6 +4,7 @@ import { textoParcial, textoSequia, textoTiempoMuerto, type TonoComparacion } fr
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO, TITULAR } from "./estilo";
 import { GraficoProbabilidad } from "./GraficoProbabilidad";
 import { ChipTono, SinCortarMarcadores, SinDatos } from "./Piezas";
+import { ChipEquipo } from "./equipos";
 
 function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
@@ -103,7 +104,7 @@ export function ListasDesarrollo({ desarrollo, soloSequias = false }: { desarrol
                 const t = textoSequia(s, maxMin);
                 return (
                   <Fila key={`${s.equipo}-${s.inicioSeg}`} cifra={t.cifra} tono={s.equipo === "propio" ? "malo" : "bueno"}>
-                    <span className="font-semibold text-[var(--color-ink)]">{s.equipo === "propio" ? "Nosotros" : "Ellos"}</span> sin marcar ·{" "}
+                    <ChipEquipo equipo={s.equipo} /> sin marcar ·{" "}
                     {t.tramo}
                   </Fila>
                 );

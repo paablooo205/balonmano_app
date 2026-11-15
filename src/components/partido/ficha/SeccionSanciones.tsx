@@ -4,6 +4,7 @@ import { marcador, minutoDe, titularSanciones, tonoMarcador } from "@/lib/analit
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION, TITULAR } from "./estilo";
 import { anchoTexto, useAncho } from "./medidas";
+import { ChipEquipo, MARCA, useEquipos } from "./equipos";
 import { nombresDe, type Nombres } from "./nombres";
 import { SinCortarMarcadores } from "./Piezas";
 
@@ -76,7 +77,7 @@ function Marca({ c, arriba, base, eje }: { c: Colocada; arriba: boolean; base: n
         style={{ left: c.izq, top, height: 20 }}
       >
         <Icono tipo={c.s.tipo} />
-        <span>{c.quien}</span>
+        <span style={{ color: c.s.equipo === "propio" ? "var(--color-ink)" : "#55555d" }}>{c.quien}</span>
         {c.parcial && (
           <span className="stat-number text-[15px]" style={{ color: tono === "igual" ? "var(--color-text-muted)" : COLOR_TONO[tono] }}>
             {c.parcial}
@@ -103,12 +104,13 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
     <div ref={ref} className="relative w-full" style={{ height: alto }}>
       {W > 120 && (
         <>
-          <span className="absolute left-0 top-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]">Nuestras</span>
-          <span
-            className="absolute left-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]"
-            style={{ top: alto - 22 - cabecera + 4 }}
-          >
-            Suyas
+          {/* Carril de cada equipo con su chip: el nuestro arriba, el rival abajo. */}
+          <span aria-hidden className="absolute left-0 right-0 rounded-[8px] bg-[rgba(17,17,20,0.035)]" style={{ top: 0, height: ejeY - 2 }} />
+          <span className="absolute left-0 top-0">
+            <ChipEquipo equipo="propio" largo />
+          </span>
+          <span className="absolute left-0" style={{ top: alto - 22 - cabecera + 2 }}>
+            <ChipEquipo equipo="rival" largo />
           </span>
           <span aria-hidden className="absolute border-l border-dashed border-[#b9b4ab]" style={{ left: xDe(parte), top: 14, height: alto - 36 }} />
           <span aria-hidden className="absolute left-0 right-0 h-[2px] rounded-full bg-[var(--color-ink)]" style={{ top: ejeY - 1 }} />
@@ -124,7 +126,7 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
                   left: xDe(s.dosMinutos!.segundo),
                   width: Math.max(4, xDe(s.dosMinutos!.fin) - xDe(s.dosMinutos!.segundo)),
                   top: s.equipo === "propio" ? ejeY - 11 : ejeY + 2,
-                  backgroundColor: s.equipo === "propio" ? "rgba(225, 18, 37, 0.35)" : "rgba(27, 138, 75, 0.35)",
+                  ...(s.equipo === "propio" ? { backgroundColor: "rgba(17, 17, 20, 0.28)" } : { backgroundImage: MARCA.rival.rayado, boxShadow: "inset 0 0 0 1px rgba(138,138,146,.5)" }),
                 }}
               />
             ))}
@@ -152,6 +154,7 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
 /** "Sanciones: quién, cuándo y qué costaron" (sustituye a MarcadorSanciones en local). */
 export function SeccionSanciones({ sanciones: r, jugadores, duracionSeg }: { sanciones: ResumenSanciones; jugadores: JugadoresRow[]; duracionSeg: number }) {
   const nombres = nombresDe(jugadores);
+  const equipos = useEquipos();
   return (
     <section aria-labelledby="ficha-sanciones" className="scroll-mt-4">
       <h2 id="ficha-sanciones" tabIndex={-1} className={ETIQUETA_SECCION}>
@@ -159,7 +162,7 @@ export function SeccionSanciones({ sanciones: r, jugadores, duracionSeg }: { san
       </h2>
       <div className="card-surface flex flex-col gap-4 p-4 md:p-6">
         <p className={TITULAR}>
-          <SinCortarMarcadores texto={titularSanciones(r)} />
+          <SinCortarMarcadores texto={titularSanciones(r, equipos)} />
         </p>
         {r.sanciones.length > 0 && (
           <>

@@ -2,11 +2,12 @@
  * ordenados por los goles que movieron, con su frase. Pura. */
 import type { Sancion } from "./marcador";
 import type { EfectoTiempoMuerto, Parcial } from "./rachas";
+import { RACHA_PERDIDAS_MIN, RACHA_PERDIDAS_SEG } from "./constantes";
 import type { Equipo } from "./tipos";
-import { capitalizar, marcador, minutoDe, textoParcial, type TonoComparacion } from "./textos";
+import { capitalizar, marcador, minutoDe, nombrar, textoParcial, type NombresEquipos, type TonoComparacion } from "./textos";
 
 export type Movimiento = {
-  tipo: "exclusion" | "tiempo_muerto" | "parcial";
+  tipo: "exclusion" | "tiempo_muerto" | "parcial" | "perdidas";
   /** De quién es la exclusión, el tiempo muerto o el parcial. */
   equipo: Equipo;
   segundo: number;
@@ -27,8 +28,15 @@ export type Movimiento = {
 const tono = (n: number): TonoComparacion => (n > 0 ? "bueno" : n < 0 ? "malo" : "igual");
 
 export function movimientosMarcador(
-  en: { sanciones: Sancion[]; tiemposMuertos: EfectoTiempoMuerto[]; parciales: Parcial[] },
+  en: {
+    sanciones: Sancion[];
+    tiemposMuertos: EfectoTiempoMuerto[];
+    parciales: Parcial[];
+    /** Pérdidas nuestras que acabaron en gol del rival: segundo de la pérdida y del gol. */
+    perdidasConGol?: { segundoAccion: number; segundoGol: number }[];
+  },
   nombre: (id: string) => string,
+  equipos: Pick<NombresEquipos, "n" | "r">,
 ): Movimiento[] {
   const out: Movimiento[] = [];
   for (const s of en.sanciones) {
@@ -40,15 +48,15 @@ export function movimientosMarcador(
     let texto: string;
     if (s.equipo === "propio") {
       const quien = s.oficial != null ? "del banquillo" : s.jugadorId && nombre(s.jugadorId) ? `de ${nombre(s.jugadorId)}` : "nuestra";
-      const de = quien === "nuestra" ? `nuestra exclusión (min ${min})` : `la exclusión ${quien} (min ${min})`;
+      const de = quien === "nuestra" ? `la exclusión de ${equipos.n} (min ${min})` : `la exclusión ${quien} (min ${min})`;
       texto = neto < 0 ? `${de} nos costó un ${p}` : `${de} no nos costó: ${p}`;
     } else {
-      texto = neto > 0 ? `su exclusión del min ${min} nos dio un ${p}` : `su exclusión del min ${min} no la aprovechamos (${p})`;
+      texto = neto > 0 ? `la exclusión de ${equipos.r} (min ${min}) nos dio un ${p}` : `la exclusión de ${equipos.r} (min ${min}) no la aprovechamos (${p})`;
     }
-    const quienCorto = s.equipo === "rival" ? "2′ suyo" : s.oficial != null ? "2′ banquillo" : s.jugadorId && nombre(s.jugadorId) ? `2′ ${nombre(s.jugadorId)}` : "2′";
+    const quienCorto = s.equipo === "rival" ? "2′" : s.oficial != null ? "2′ banquillo" : s.jugadorId && nombre(s.jugadorId) ? `2′ ${nombre(s.jugadorId)}` : "2′";
     out.push({
       tipo: "exclusion", equipo: s.equipo, segundo: s.segundo, texto, impacto: neto, tono: tono(neto), desde: d.segundo, hasta: d.fin,
-      rotulo: { texto: `${quienCorto} · `, textoEstrecho: s.equipo === "rival" ? "2′ suyo · " : "2′ · ", cifra: p },
+      rotulo: { texto: `${quienCorto} · `, textoEstrecho: "2′ · ", cifra: p },
     });
   }
   for (const t of en.tiemposMuertos) {
@@ -58,21 +66,20 @@ export function movimientosMarcador(
     const nuestro = t.equipo === "propio";
     const texto = nuestro
       ? cambio >= 2
-        ? `nuestro TM del min ${min} lo giró (${despues})`
+        ? `el TM de ${equipos.n} (min ${min}) lo giró (${despues})`
         : cambio <= -2
-          ? `tras nuestro TM del min ${min} fue a peor (${despues})`
-          : `nuestro TM del min ${min} no cambió mucho (${despues})`
+          ? `tras el TM de ${equipos.n} (min ${min}) fue a peor (${despues})`
+          : `el TM de ${equipos.n} (min ${min}) no cambió mucho (${despues})`
       : cambio <= -2
-        ? `su TM del min ${min} les funcionó (${despues})`
+        ? `el TM de ${equipos.r} (min ${min}) les funcionó (${despues})`
         : cambio >= 2
-          ? `su TM del min ${min} no les sirvió (${despues})`
-          : `su TM del min ${min} no cambió mucho (${despues})`;
+          ? `el TM de ${equipos.r} (min ${min}) no les sirvió (${despues})`
+          : `el TM de ${equipos.r} (min ${min}) no cambió mucho (${despues})`;
     const antes = marcador(t.golesAntes.favor, t.golesAntes.contra);
-    const tm = nuestro ? "TM" : "TM suyo";
     const verbo = nuestro ? (cambio >= 2 ? "giró " : cambio <= -2 ? "a peor " : "") : cambio <= -2 ? "les funcionó " : "";
     out.push({
       tipo: "tiempo_muerto", equipo: t.equipo, segundo: t.segundo, texto, impacto: cambio, tono: tono(cambio), desde: t.segundo, hasta: t.segundo,
-      rotulo: { texto: `${tm} · ${verbo}`, textoEstrecho: `${tm} · `, cifra: despues },
+      rotulo: { texto: `TM · ${verbo}`, textoEstrecho: "TM · ", cifra: despues },
       antes,
     });
   }
@@ -85,13 +92,36 @@ export function movimientosMarcador(
       tipo: "parcial",
       equipo: p.equipo,
       segundo: p.inicioSeg,
-      texto: `${p.equipo === "propio" ? "nuestro" : "su"} parcial ${t.marcador} del ${t.tramo}${t.contexto ? ` ${t.contexto}` : ""}`,
+      texto: nombrar(`el parcial ${t.marcador} de ${p.equipo === "propio" ? equipos.n : equipos.r} (${t.tramo})${t.contexto ? ` ${t.contexto}` : ""}`, equipos),
       impacto: neto,
       tono: tono(neto),
       desde: p.inicioSeg,
       hasta: p.finSeg,
       rotulo: { texto: "Parcial ", textoEstrecho: "Parcial ", cifra: t.marcador },
     });
+  }
+  // Rachas de pérdidas que acabaron en gol suyo (p. ej. 3 en 5 minutos): un solo hecho.
+  const ps = [...(en.perdidasConGol ?? [])].sort((a, b) => a.segundoAccion - b.segundoAccion);
+  for (let i = 0; i < ps.length; ) {
+    let j = i;
+    while (j + 1 < ps.length && ps[j + 1].segundoAccion - ps[i].segundoAccion <= RACHA_PERDIDAS_SEG) j++;
+    const k = j - i + 1;
+    if (k >= RACHA_PERDIDAS_MIN) {
+      const desde = ps[i].segundoAccion;
+      const hasta = Math.max(...ps.slice(i, j + 1).map((p) => p.segundoGol));
+      out.push({
+        tipo: "perdidas",
+        equipo: "propio",
+        segundo: desde,
+        texto: `${k} pérdidas seguidas, ${k} goles de ${equipos.r} (min ${minutoDe(desde)}-${minutoDe(hasta)})`,
+        impacto: -k,
+        tono: "malo",
+        desde,
+        hasta,
+        rotulo: { texto: `${k} pérdidas · `, textoEstrecho: `${k} pérdidas · `, cifra: `0-${k}` },
+      });
+      i = j + 1;
+    } else i++;
   }
   return out.sort((a, b) => Math.abs(b.impacto) - Math.abs(a.impacto) || a.segundo - b.segundo);
 }

@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { AnalisisConsecuencias } from "@/lib/analitica/consecuencias";
 import type { DesarrolloFicha } from "@/lib/analitica/ficha";
 import type { ResumenMarcador, ResumenSanciones } from "@/lib/analitica/marcador";
-import { fraseGolesTrasPerdida, fraseMovimientos, movimientosMarcador, type Movimiento } from "@/lib/analitica/movimientos";
-import { capitalizar, conSigno, minutoDe, porcentaje, queMomento, titularMarcador, titularSanciones } from "@/lib/analitica/textos";
+import { fraseMovimientos, movimientosMarcador, type Movimiento } from "@/lib/analitica/movimientos";
+import { capitalizar, conSigno, porcentaje, queMomento, titularMarcador, titularSanciones } from "@/lib/analitica/textos";
 import type { Metrica } from "@/lib/analitica/tipos";
 import type { JugadoresRow } from "@/types/database";
+import { claveMovimiento, type ModoMarcador } from "./capasMarcador";
+import { ChipEquipo, useEquipos } from "./equipos";
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO, TITULAR } from "./estilo";
-import { claveGol, claveMovimiento, type GolTrasAccion, type ModoMarcador } from "./capasMarcador";
 import { GraficoMarcador } from "./GraficoMarcador";
 import { nombresDe } from "./nombres";
 import { SinCortarMarcadores, SinDatos } from "./Piezas";
@@ -17,21 +18,18 @@ const MODOS: { clave: ModoMarcador; texto: string }[] = [
   { clave: "resumen", texto: "Resumen" },
   { clave: "exclusiones", texto: "Exclusiones" },
   { clave: "tm", texto: "Tiempos muertos" },
-  { clave: "perdidas", texto: "Pérdidas que acabaron en gol" },
 ];
 const TITULO_LISTA: Record<ModoMarcador, string> = {
   resumen: "Lo que más movió el marcador",
   exclusiones: "Cada exclusión y el marcador en sus 2 minutos",
   tm: "Cada tiempo muerto: 5 minutos antes → 5 después",
-  perdidas: "Goles suyos tras una pérdida o un tiro fallado nuestro",
 };
 const MAX_FILAS = 5;
 
-type Fila = { clave: string; cifra: string; tono: keyof typeof COLOR_TONO; texto: string };
-
 /** "¿Cómo fue el partido?": la diferencia de goles con una sola capa a la vez
- * (resumen, exclusiones, tiempos muertos o goles tras pérdidas), la lista de
- * esa capa (tocar una fila la señala en el gráfico) y las sequías. */
+ * (resumen, exclusiones o tiempos muertos), la lista de esa capa (tocar una
+ * fila la señala en el gráfico) y las sequías. Cada hecho lleva el chip de
+ * su equipo. */
 export function SeccionPartido({
   desarrollo,
   marcador: m,
@@ -48,6 +46,7 @@ export function SeccionPartido({
   const [modo, setModo] = useState<ModoMarcador>("resumen");
   const [resaltado, setResaltado] = useState<string | null>(null);
   const [verTodas, setVerTodas] = useState(false);
+  const equipos = useEquipos();
   const nombres = nombresDe(jugadores);
   const nombre = (id: string) => nombres.nombre(id);
   const p = desarrollo.probabilidad;
@@ -57,45 +56,26 @@ export function SeccionPartido({
 
   const parciales = desarrollo.parciales.disponible ? desarrollo.parciales.valor : [];
   const efectos = desarrollo.efectoTiemposMuertos.disponible ? desarrollo.efectoTiemposMuertos.valor : [];
-  const movimientos = movimientosMarcador({ sanciones: sanciones.sanciones.filter((s) => s.dosMinutos), tiemposMuertos: efectos, parciales }, nombre);
-  const golesTrasPerdida: GolTrasAccion[] = consecuencias.disponible
-    ? [
-        ...consecuencias.valor.perdidas.acciones.map((c) => ({ c, tipo: "perdida" as const })),
-        ...consecuencias.valor.fallos.acciones.map((c) => ({ c, tipo: "fallo" as const })),
-      ]
-        .filter(({ c }) => c.desenlace === "gol" && c.segundoFin != null)
-        .map(({ c, tipo }) => ({ segundo: c.segundoFin!, jugadorId: c.jugadorId, segundoAccion: c.evento.segundo, tipo }))
-        .sort((a, b) => a.segundo - b.segundo)
+  // Solo las pérdidas (no los tiros fallados) cuentan para una "racha de pérdidas".
+  const perdidasConGol = consecuencias.disponible
+    ? consecuencias.valor.perdidas.acciones
+        .filter((c) => c.desenlace === "gol" && c.segundoFin != null && c.evento.segundo != null)
+        .map((c) => ({ segundoAccion: c.evento.segundo!, segundoGol: c.segundoFin! }))
     : [];
+  const movimientos = movimientosMarcador(
+    { sanciones: sanciones.sanciones.filter((s) => s.dosMinutos), tiemposMuertos: efectos, parciales, perdidasConGol },
+    nombre,
+    equipos,
+  );
 
   const deModo = (tipo: Movimiento["tipo"]) => movimientos.filter((x) => x.tipo === tipo);
   const frase =
     modo === "resumen"
       ? fraseMovimientos(movimientos, 3)
       : modo === "exclusiones"
-        ? titularSanciones(sanciones)
-        : modo === "tm"
-          ? (fraseMovimientos(deModo("tiempo_muerto"), 2) ?? "Ningún tiempo muerto cambió el marcador")
-          : (fraseGolesTrasPerdida(golesTrasPerdida, nombre) ?? "Ninguna pérdida ni tiro fallado nuestro acabó en gol suyo");
-
-  const filaMov = (x: Movimiento): Fila => ({ clave: claveMovimiento(x), cifra: conSigno(x.impacto), tono: x.tono, texto: capitalizar(x.texto) });
-  const filas: Fila[] =
-    modo === "resumen"
-      ? movimientos.filter((x) => x.impacto !== 0).map(filaMov)
-      : modo === "exclusiones"
-        ? deModo("exclusion").map(filaMov)
-        : modo === "tm"
-          ? deModo("tiempo_muerto").map(filaMov)
-          : golesTrasPerdida.map((g, i) => {
-              const quien = nombre(g.jugadorId ?? "") || "sin asignar";
-              const que = g.tipo === "perdida" ? `Pérdida de ${quien}` : `Tiro fallado de ${quien}`;
-              return {
-                clave: claveGol(g, i),
-                cifra: `${minutoDe(g.segundo)}'`,
-                tono: "malo",
-                texto: `${que}${g.segundoAccion != null ? ` (min ${minutoDe(g.segundoAccion)})` : ""} → gol suyo`,
-              };
-            });
+        ? titularSanciones(sanciones, equipos)
+        : (fraseMovimientos(deModo("tiempo_muerto"), 2) ?? "Ningún tiempo muerto cambió el marcador");
+  const filas = modo === "resumen" ? movimientos.filter((x) => x.impacto !== 0) : deModo(modo === "exclusiones" ? "exclusion" : "tiempo_muerto");
 
   return (
     <section aria-labelledby="ficha-partido" className="scroll-mt-4">
@@ -105,7 +85,7 @@ export function SeccionPartido({
       <div className="card-surface flex flex-col gap-4 p-4 md:p-6">
         {titular && (
           <p className={TITULAR}>
-            <SinCortarMarcadores texto={titular} />
+            <SinCortarMarcadores texto={equipos.t(titular)} />
           </p>
         )}
         {!m.disponible ? (
@@ -117,8 +97,8 @@ export function SeccionPartido({
               {momento && pMomento != null && (
                 <>
                   {" "}
-                  En el momento clave (min {momento.minuto}, {queMomento(momento)}) la probabilidad de ganar pasó del {porcentaje(pMomento - momento.delta)} al{" "}
-                  {porcentaje(pMomento)}.
+                  En el momento clave (min {momento.minuto}, {equipos.t(queMomento(momento))}) la probabilidad de ganar pasó del{" "}
+                  {porcentaje(pMomento - momento.delta)} al {porcentaje(pMomento)}.
                 </>
               )}
             </p>
@@ -152,9 +132,9 @@ export function SeccionPartido({
                 })}
               </div>
               <p className="min-h-[1.4em] text-[15px] font-semibold leading-snug text-[var(--color-ink)]" aria-live="polite">
-                <SinCortarMarcadores texto={`${frase}.`} />
+                <SinCortarMarcadores texto={`${frase ?? "Nada movió el marcador más de la cuenta"}.`} />
               </p>
-              <GraficoMarcador r={m.valor} modo={modo} movimientos={movimientos} golesTrasPerdida={golesTrasPerdida} resaltado={resaltado} nombres={nombres} />
+              <GraficoMarcador r={m.valor} modo={modo} movimientos={movimientos} resaltado={resaltado} />
             </div>
           </>
         )}
@@ -166,21 +146,22 @@ export function SeccionPartido({
               <p className="py-2 text-[13px] text-[var(--color-text-muted)]">Nada que destacar.</p>
             ) : (
               <ul>
-                {filas.slice(0, verTodas ? filas.length : MAX_FILAS).map((f) => {
-                  const on = resaltado === f.clave;
+                {filas.slice(0, verTodas ? filas.length : MAX_FILAS).map((x) => {
+                  const clave = claveMovimiento(x);
+                  const on = resaltado === clave;
                   return (
-                    <li key={f.clave} className="border-b border-[var(--color-border)] last:border-b-0">
+                    <li key={clave} className="border-b border-[var(--color-border)] last:border-b-0">
                       <button
                         type="button"
                         aria-pressed={on}
-                        onClick={() => setResaltado(on ? null : f.clave)}
+                        onClick={() => setResaltado(on ? null : clave)}
                         className={`flex w-full items-baseline gap-3 rounded-[8px] px-1 py-2 text-left transition-colors hover:bg-[var(--color-card-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] ${on ? "bg-[var(--color-card-hover)]" : ""}`}
                       >
-                        <span className="stat-number w-[2.6rem] shrink-0 text-[22px] leading-none" style={{ color: COLOR_TONO[f.tono] }}>
-                          {f.cifra}
+                        <span className="stat-number w-[2.6rem] shrink-0 text-[22px] leading-none" style={{ color: COLOR_TONO[x.tono] }}>
+                          {conSigno(x.impacto)}
                         </span>
                         <span className={`min-w-0 text-[13px] leading-snug text-[var(--color-ink)] ${on ? "font-semibold" : ""}`}>
-                          <SinCortarMarcadores texto={f.texto} />
+                          <ChipEquipo equipo={x.equipo} /> <SinCortarMarcadores texto={capitalizar(x.texto)} />
                         </span>
                       </button>
                     </li>

@@ -9,6 +9,7 @@ import {
 import type { JugadoresRow } from "@/types/database";
 import { BarraDesenlaces, type Segmento } from "./BarraDesenlaces";
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO, TITULAR } from "./estilo";
+import { ChipEquipo, useEquipos } from "./equipos";
 import { nombresDe, type Nombres } from "./nombres";
 import { ChipCerteza, ChipTono, SinCortarMarcadores, SinDatos } from "./Piezas";
 
@@ -22,13 +23,14 @@ const COLOR_GOL_TARDE = {
 } as const;
 const MAX_FILAS_JUGADOR = 5;
 
-const goles = (n: number, de: "suyo" | "nuestro") => `${n} ${n === 1 ? `gol ${de}` : `goles ${de}s`}`;
+/** "3 goles de Bidasoa" / "1 gol de Coras": el equipo por su nombre, no "suyo/nuestro". */
+const goles = (n: number, de: "suyo" | "nuestro", e: { n: string; r: string }) => `${n} ${n === 1 ? "gol" : "goles"} de ${de === "suyo" ? e.r : e.n}`;
 
 /** Tramos de la barra, en palabras: a la contra, más tarde, sin gol... */
-function segmentos(b: BloqueAccion, de: "suyo" | "nuestro"): Segmento[] {
+function segmentos(b: BloqueAccion, de: "suyo" | "nuestro", e: { n: string; r: string }): Segmento[] {
   return [
-    { clave: "contra", n: b.contra, texto: `${goles(b.contra, de)} a la contra`, fondo: COLOR_GOL[de], tinta: "white" },
-    { clave: "tarde", n: b.gol - b.contra, texto: `${goles(b.gol - b.contra, de)} más tarde`, fondo: COLOR_GOL_TARDE[de], tinta: "var(--color-ink)" },
+    { clave: "contra", n: b.contra, texto: `${goles(b.contra, de, e)} a la contra`, fondo: COLOR_GOL[de], tinta: "white" },
+    { clave: "tarde", n: b.gol - b.contra, texto: `${goles(b.gol - b.contra, de, e)} más tarde`, fondo: COLOR_GOL_TARDE[de], tinta: "var(--color-ink)" },
     { clave: "sin", n: b.tiro + b.perdida, texto: `${b.tiro + b.perdida} sin gol`, fondo: "#dcd8d1", tinta: "var(--color-ink)" },
     { clave: "fin", n: b.finParte, texto: `${b.finParte} fin de parte`, fondo: "#eeebe6", tinta: "var(--color-text-muted)" },
     { clave: "sindato", n: b.sinDato, texto: `${b.sinDato} sin dato`, fondo: "#eeebe6", tinta: "var(--color-text-muted)" },
@@ -63,6 +65,7 @@ function ChipNormal({ v, normal }: { v: Valoracion; normal: number }) {
 /** Lista por jugador (máx. 5 + "y N más"): impacto a la derecha y los
  * minutos de las acciones que acabaron en gol. */
 function PorJugador({ tipo, b, nombres }: { tipo: TipoBloque; b: BloqueAccion; nombres: Nombres }) {
+  const { t } = useEquipos();
   const de = DE[tipo];
   const filas = b.porJugador.slice(0, MAX_FILAS_JUGADOR);
   const resto = b.porJugador.length - filas.length;
@@ -88,7 +91,7 @@ function PorJugador({ tipo, b, nombres }: { tipo: TipoBloque; b: BloqueAccion; n
               <b className="font-semibold text-[var(--color-ink)]">{nombres.nombre(f.jugadorId) || "Sin asignar"}</b> · {l.cuantas}
               {alcance}
               <span className="block">
-                {l.detalle}
+                {t(l.detalle)}
                 {minutos.length > 0 && ` (min ${minutos.join(", ")})`}
               </span>
             </span>
@@ -130,7 +133,8 @@ function BloqueAcciones({
 }) {
   const de = DE[tipo];
   const k = tipo === "fallos" ? b.contra : b.gol;
-  const segs = segmentos(b, de);
+  const eq = useEquipos();
+  const segs = segmentos(b, de, eq);
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className={SUBTITULO}>{titulo}</h3>
@@ -142,14 +146,14 @@ function BloqueAcciones({
             <span className="stat-number text-[44px] leading-[0.9]" style={{ color: v.tono === "igual" ? "var(--color-ink)" : COLOR_TONO[v.tono] }}>
               {k}
             </span>
-            <span className="min-w-0 text-[15px] font-semibold text-[var(--color-ink)]">{FRASE[tipo](b.total)}</span>
+            <span className="min-w-0 text-[15px] font-semibold text-[var(--color-ink)]">{eq.t(FRASE[tipo](b.total))}</span>
           </div>
           {v.n > 0 && (
             <p className="-mt-1 text-[13px] leading-snug text-[var(--color-text-muted)]">
-              {fraseNormal(tipo, normal.valor, v.tono)}. {v.certeza && <ChipCerteza certeza={v.certeza} />}
+              {eq.t(fraseNormal(tipo, normal.valor, v.tono))}. {v.certeza && <ChipCerteza certeza={v.certeza} />}
             </p>
           )}
-          {nota && <p className="-mt-1 text-[13px] leading-snug text-[var(--color-text-muted)]">{nota}</p>}
+          {nota && <p className="-mt-1 text-[13px] leading-snug text-[var(--color-text-muted)]">{eq.t(nota)}</p>}
           <BarraDesenlaces segmentos={segs} descripcion={segs.filter((s) => s.n > 0).map((s) => s.texto).join(", ")} />
           <PorJugador tipo={tipo} b={b} nombres={nombres} />
         </>
@@ -171,6 +175,7 @@ function FilaLista({ quien, minuto, derecha }: { quien: string; minuto: string |
 }
 
 function SieteMetros({ siete, normales, nombres }: { siete: Metrica<SieteEnlazado[]>; normales: AnalisisConsecuencias["normales"]; nombres: Nombres }) {
+  const eq = useEquipos();
   const nombre = (id: string) => nombres.nombre(id);
   return (
     <div className="flex min-w-0 flex-col gap-3">
@@ -194,19 +199,23 @@ function SieteMetros({ siete, normales, nombres }: { siete: Metrica<SieteEnlazad
                   <SinDatos>{cometido ? "No cometimos ningún 7 metros." : "No provocamos ningún 7 metros."}</SinDatos>
                 ) : (
                   <>
+                    {/* Quién lanza esos 7 m: el rival (los que cometemos) o nosotros (los que provocamos). */}
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--color-text-muted)]">
+                      <ChipEquipo equipo={cometido ? "rival" : "propio"} /> los tira
+                    </span>
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                       <span className="stat-number text-[34px] leading-[0.9]" style={{ color: v.tono === "igual" ? "var(--color-ink)" : COLOR_TONO[v.tono] }}>
                         {goles}
                       </span>
                       <span className="text-[14px] font-semibold text-[var(--color-ink)]">
-                        {cometido ? `goles suyos de ${xs.length} cometidos` : `goles nuestros de ${xs.length} provocados`}
+                        {cometido ? `${goles === 1 ? "gol" : "goles"} de ${eq.r} en ${xs.length} 7 m que cometió ${eq.n}` : `${goles === 1 ? "gol" : "goles"} de ${eq.n} en ${xs.length} 7 m provocados`}
                       </span>
                       <ChipNormal v={v} normal={normal} />
                     </div>
                     <ul className="divide-y divide-[var(--color-border)]">
                       {xs.map((s, i) => {
                         const t = textoSiete(s, nombre);
-                        return <FilaLista key={i} quien={t.quien} minuto={t.minuto} derecha={<ChipTono tono={t.tono}>{t.desenlace}</ChipTono>} />;
+                        return <FilaLista key={i} quien={t.quien} minuto={t.minuto} derecha={<ChipTono tono={t.tono}>{eq.t(t.desenlace)}</ChipTono>} />;
                       })}
                     </ul>
                   </>
@@ -242,6 +251,7 @@ export function SeccionConsecuencias({ consecuencias, jugadores }: { consecuenci
 }
 
 function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres }) {
+  const eq = useEquipos();
   const { normales, valoracion } = c;
   const separador = "flex min-w-0 flex-col gap-3 border-t border-[var(--color-border)] pt-4";
   return (
@@ -255,7 +265,7 @@ function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres 
 
       <BloqueAcciones
         tipo="perdidas"
-        titulo="Pérdidas → qué hizo el rival con el balón"
+        titulo={`Pérdidas → qué hizo ${eq.r} con el balón`}
         b={c.perdidas}
         v={valoracion.perdidas}
         normal={normales.perdidas}

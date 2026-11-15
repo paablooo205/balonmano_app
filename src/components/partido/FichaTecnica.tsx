@@ -167,7 +167,7 @@ export function FichaTecnica({
       </div>
       {nuevo && AnalisisFicha && (
         <Suspense fallback={null}>
-          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} onSeleccionarJugador={setJugadorPanel} />
+          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} onSeleccionarJugador={setJugadorPanel} />
         </Suspense>
       )}
       {/* En local, "¿Dónde tiramos y dónde nos tiraron?" ya cuenta lo de las zonas. */}

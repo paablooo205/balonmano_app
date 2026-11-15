@@ -3,6 +3,7 @@ import type { FilaImpacto } from "@/lib/analitica/fichaDetalle";
 import { conSigno, deCadaDiez, redondear, detalleDesenlace, lineaAccion, type TonoComparacion } from "@/lib/analitica/textos";
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION } from "./estilo";
+import { useEquipos } from "./equipos";
 import { nombresDe } from "./nombres";
 import { porteriaFicha } from "./porteriaFicha";
 import { ChipCerteza, ChipTono } from "./Piezas";
@@ -43,7 +44,8 @@ function lineas(f: FilaImpacto): Linea[] {
 
 function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: JugadoresRow | undefined; onSeleccionar: (j: JugadoresRow) => void }) {
   const p = f.portero;
-  const ls = lineas(f);
+  const { t } = useEquipos();
+  const ls = lineas(f).map((l) => ({ ...l, texto: t(l.texto) }));
   const nombre = jugador?.nombre ?? "Jugador";
   const cuerpo = (
     <>

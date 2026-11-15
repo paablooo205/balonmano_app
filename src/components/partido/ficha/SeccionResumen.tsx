@@ -4,6 +4,7 @@ import { titularPartido } from "@/lib/analitica/conclusiones";
 import type { Descomposicion } from "@/lib/analitica/factores";
 import { conSigno, ETIQUETA_FACTOR_ENVIVO, marcador, redondear, tonoMarcador } from "@/lib/analitica/textos";
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO } from "./estilo";
+import { ChipEquipo } from "./equipos";
 import { irA } from "./navegacion";
 import { ChipCerteza, SinCortarMarcadores } from "./Piezas";
 
@@ -91,12 +92,19 @@ export function SeccionResumen({
           <p className="min-w-0 font-display text-[26px] font-bold uppercase leading-[1.02] tracking-[0.01em] text-[var(--color-ink)] text-balance md:text-[34px]">
             <SinCortarMarcadores texto={titularPartido(golesFavor, golesContra, factores.factores, false)} />
           </p>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
           <span
             className="stat-number shrink-0 whitespace-nowrap text-[44px] leading-[0.85] md:text-[64px]"
             style={{ color: tono === "igual" ? "var(--color-ink)" : COLOR_TONO[tono] }}
           >
             {marcador(golesFavor, golesContra)}
           </span>
+          <span className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted)]">
+            <ChipEquipo equipo="propio" largo />
+            <span aria-hidden>–</span>
+            <ChipEquipo equipo="rival" largo />
+          </span>
+          </div>
         </div>
 
         <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-4">

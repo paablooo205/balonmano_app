@@ -2,8 +2,10 @@ import { useMemo } from "react";
 import { useContextoTemporada } from "@/hooks/useContextoTemporada";
 import { paraLaSemana, tresClaves } from "@/lib/analitica/conclusiones";
 import { analizarFicha } from "@/lib/analitica/ficha";
+import { nombrar, nombresEquipos } from "@/lib/analitica/textos";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 import { ETIQUETA_SECCION } from "./estilo";
+import { ProveedorEquipos } from "./equipos";
 import { nombresDe } from "./nombres";
 import { SeccionAtaque } from "./SeccionAtaque";
 import { SeccionConsecuencias } from "./SeccionConsecuencias";
@@ -23,22 +25,28 @@ export default function AnalisisFicha({
   partido,
   eventos,
   jugadores,
+  nombreEquipo,
   onSeleccionarJugador,
 }: {
   partido: PartidosRow;
   eventos: EventosRow[];
   jugadores: JugadoresRow[];
+  /** Nombre de nuestro equipo (el del rival sale del partido). */
+  nombreEquipo: string;
   onSeleccionarJugador: (j: JugadoresRow) => void;
 }) {
   const contexto = useContextoTemporada(partido.equipo_id, true);
   // Todo el análisis se calcula una vez por partido/temporada.
   const analisis = useMemo(() => (contexto ? analizarFicha(partido, eventos, contexto) : null), [partido, eventos, contexto]);
+  const equipos = useMemo(() => nombresEquipos(nombreEquipo, partido.rival), [nombreEquipo, partido.rival]);
   const conclusiones = useMemo(() => {
     if (!analisis) return null;
     const nombres = nombresDe(jugadores);
     const nombre = (id: string) => nombres.nombre(id);
-    return { claves: tresClaves(analisis, nombre), semana: paraLaSemana(analisis, nombre) };
-  }, [analisis, jugadores]);
+    // "Nuestro/suyo" pasan a ser los nombres de los equipos.
+    const conNombres = <T extends { texto: string; accion: string | null }>(c: T): T => ({ ...c, texto: nombrar(c.texto, equipos), accion: c.accion && nombrar(c.accion, equipos) });
+    return { claves: tresClaves(analisis, nombre).map(conNombres), semana: paraLaSemana(analisis, nombre).map(conNombres) };
+  }, [analisis, jugadores, equipos]);
 
   if (!analisis || !conclusiones) {
     return (
@@ -49,6 +57,7 @@ export default function AnalisisFicha({
     );
   }
   return (
+    <ProveedorEquipos value={equipos}>
     <div className="flex flex-col gap-6 md:gap-8">
       <SeccionResumen golesFavor={analisis.golesFavor} golesContra={analisis.golesContra} factores={analisis.factores} claves={conclusiones.claves} />
       <SeccionPartido desarrollo={analisis.desarrollo} marcador={analisis.marcador} sanciones={analisis.sanciones} consecuencias={analisis.consecuencias} jugadores={jugadores} />
@@ -59,5 +68,6 @@ export default function AnalisisFicha({
       <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
       <SeccionSemana tareas={conclusiones.semana} />
     </div>
+    </ProveedorEquipos>
   );
 }

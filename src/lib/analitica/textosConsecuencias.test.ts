@@ -52,3 +52,19 @@ describe("comparación con lo normal en una frase", () => {
     expect(fraseNormal("perdidas", 0.6, "bueno")).toBe("Mejor que de costumbre: normalmente 6 de cada 10 pérdidas acaban en gol suyo");
   });
 });
+
+describe("identidad de equipo", () => {
+  it("nombre corto del club y 'nuestro/suyo' cambiados por nombres", async () => {
+    const { nombreCortoEquipo, nombresEquipos, nombrar, titularSanciones } = await import("./textos");
+    expect(nombreCortoEquipo("BM Coras")).toBe("Coras");
+    expect(nombreCortoEquipo("Club Balonmano Bidasoa Irun")).toBe("Bidasoa");
+    expect(nombreCortoEquipo("Bidasoa")).toBe("Bidasoa");
+    const e = nombresEquipos("BM Coras", "Bidasoa");
+    expect(e).toEqual({ nuestro: "BM Coras", rival: "Bidasoa", n: "Coras", r: "Bidasoa" });
+    expect(nombrar("3 acabaron en gol suyo; 2 goles nuestros tras nuestro tiempo muerto", e)).toBe(
+      "3 acabaron en gol de Bidasoa; 2 goles de Coras tras el tiempo muerto de Coras",
+    );
+    const r = { propias: { exclusiones: 4, favor: 2, contra: 7 }, rivales: { exclusiones: 2, favor: 3, contra: 1 }, sanciones: [1] };
+    expect(titularSanciones(r, e)).toBe("4 exclusiones de Coras y 2 de Bidasoa; con uno menos perdimos 2-7");
+  });
+});
