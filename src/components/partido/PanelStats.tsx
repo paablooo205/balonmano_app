@@ -65,44 +65,43 @@ export function PanelStats({
   const mostrarAtaque = !esPortero;
   const mostrarPorteria = esPortero || !jugadorId;
 
-  const secundarias: { label: string; valor: string }[] = [
-    ...(jugadorId ? [{ label: "Min.", valor: `${minutosJugados(eventosJsonb, jugadorId, duracionTotalMin, minutoActual ?? 0)}'` }] : []),
-    { label: "Pérdidas", valor: String(perdidas(filtrados)) },
-    { label: "Robos", valor: String(robos(filtrados)) },
-    { label: "Excl.", valor: String(exclusiones(filtrados)) },
-    { label: "Tarjetas", valor: String(tarjetas(filtrados)) },
+  // Etiquetas cortas: la franja es de una sola fila en pantalla fija.
+  const secundarias: { label: string; titulo: string; valor: string }[] = [
+    ...(jugadorId ? [{ label: "Min.", titulo: "Minutos jugados", valor: `${minutosJugados(eventosJsonb, jugadorId, duracionTotalMin, minutoActual ?? 0)}'` }] : []),
+    { label: "Pérd.", titulo: "Pérdidas", valor: String(perdidas(filtrados)) },
+    { label: "Robos", titulo: "Robos", valor: String(robos(filtrados)) },
+    { label: "Excl.", titulo: "Exclusiones", valor: String(exclusiones(filtrados)) },
+    { label: "Tarj.", titulo: "Tarjetas", valor: String(tarjetas(filtrados)) },
   ];
 
   return (
-    // Franja baja de dos líneas: título (y la exclusión en curso, en rojo) y,
-    // debajo, las cifras protagonistas con el resto en pares. Mismo alto con
-    // o sin jugador/exclusión: en pantalla fija va siempre bajo la portería y
-    // su alto (fijo) cuenta para dimensionarla.
-    <div className="flex h-full flex-col justify-center gap-1.5 rounded-[6px] border border-white/[.09] bg-white/[.03] px-3 py-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold leading-5 text-white">
-          {titulo} <span className="text-[11px] uppercase tracking-[0.06em] text-white/60">· en este partido</span>
-        </span>
-        {exclusion && (
-          <span className="flex min-w-0 shrink items-center gap-2 rounded-[4px] bg-[var(--color-accent)] px-2 py-0.5 text-white">
-            <span className="min-w-0 truncate text-[11px] font-bold uppercase tracking-[0.06em]">
-              {exclusion.porOficial ? `Cumple 2' por ${exclusion.porOficial}` : "Excluido 2'"} · vuelve {formatoReloj(exclusion.finSegundo)}
-            </span>
-            <span className="stat-number text-[16px] leading-none">{formatoReloj(exclusion.restante)}</span>
-          </span>
+    // Una sola franja baja (56 px en pantalla fija, alto fijo: cuenta para
+    // dimensionar la portería que va encima): quién (y su exclusión en curso,
+    // en rojo), cifras protagonistas y el resto en pares. En móvil vertical
+    // puede partirse en dos filas.
+    <div className="flex h-full flex-wrap items-center gap-x-4 gap-y-2 rounded-[6px] border border-white/[.09] bg-white/[.03] px-3 py-1.5 lg:flex-nowrap lg:py-1">
+      <div className="min-w-0 max-w-[9.5rem] shrink">
+        <div className="truncate text-[13px] font-semibold leading-4 text-white">{titulo}</div>
+        {exclusion ? (
+          <div
+            className="mt-1 flex items-center gap-1.5 truncate rounded-[4px] bg-[var(--color-accent)] px-1.5 text-[11px] font-bold uppercase leading-4 tracking-[0.04em] text-white"
+            title={`${exclusion.porOficial ? `Cumple 2' por ${exclusion.porOficial}` : "Excluido 2'"} · vuelve a las ${formatoReloj(exclusion.finSegundo)}`}
+          >
+            {exclusion.porOficial ? "Cumple 2'" : "Excl. 2'"} <span className="stat-number text-[13px]">{formatoReloj(exclusion.restante)}</span>
+          </div>
+        ) : (
+          <div className="mt-1 truncate text-[11px] font-semibold uppercase leading-4 tracking-[0.06em] text-white/60">En este partido</div>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-nowrap">
-        {mostrarAtaque && <CifraRatio etiqueta="Goles / tiros" aciertos={goles} intentos={tiros} />}
-        {mostrarPorteria && <CifraRatio etiqueta={jugadorId ? "Paradas / tiros" : "Paradas / tiros rival"} aciertos={paradas} intentos={recibidos} />}
-        <div className="grid shrink-0 grid-flow-col grid-rows-2 gap-x-3 gap-y-1 border-l border-white/[.07] pl-3">
-          {secundarias.map((s) => (
-            <span key={s.label} className="flex items-baseline justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60">{s.label}</span>
-              <span className="stat-number text-[16px] leading-none text-white">{s.valor}</span>
-            </span>
-          ))}
-        </div>
+      {mostrarAtaque && <CifraRatio etiqueta="Goles / tiros" aciertos={goles} intentos={tiros} />}
+      {mostrarPorteria && <CifraRatio etiqueta={jugadorId ? "Paradas / tiros" : "Paradas / tiros rival"} aciertos={paradas} intentos={recibidos} />}
+      <div className="grid shrink-0 grid-flow-col grid-rows-2 gap-x-3 gap-y-1 border-l border-white/[.07] pl-3">
+        {secundarias.map((s) => (
+          <span key={s.label} title={s.titulo} className="flex items-baseline justify-between gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60">{s.label}</span>
+            <span className="stat-number text-[15px] leading-none text-white">{s.valor}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -113,16 +112,16 @@ export function PanelStats({
 function CifraRatio({ etiqueta, aciertos, intentos }: { etiqueta: string; aciertos: number; intentos: number }) {
   const pct = intentos > 0 ? Math.round((aciertos / intentos) * 100) : null;
   return (
-    <div className="min-w-[6.5rem] flex-1">
-      <div className="truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-white/60">{etiqueta}</div>
+    <div className="min-w-[5.5rem] flex-1">
+      <div className="truncate text-[11px] font-semibold uppercase leading-[14px] tracking-[0.06em] text-white/60">{etiqueta}</div>
       <div className="mt-0.5 flex items-baseline gap-2">
-        <span className="stat-number text-[24px] leading-none text-white">
+        <span className="stat-number text-[22px] leading-none text-white">
           {aciertos}
           <span className="text-white/45">/{intentos}</span>
         </span>
-        <span className="stat-number text-[15px] leading-none text-[var(--color-accent)]">{pct !== null ? `${pct}%` : "—"}</span>
+        <span className="stat-number text-[14px] leading-none text-[var(--color-accent)]">{pct !== null ? `${pct}%` : "—"}</span>
       </div>
-      <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/[.1]">
+      <div className="mt-1 h-[3px] overflow-hidden rounded-full bg-white/[.1]">
         <div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${pct ?? 0}%` }} />
       </div>
     </div>

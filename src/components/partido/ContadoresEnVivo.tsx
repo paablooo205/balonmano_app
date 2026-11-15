@@ -3,7 +3,7 @@ import { ArrowLeftRight, ChevronLeft, Pause, Play, Undo2 } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { encolarOperacion, esErrorDeRed } from "@/lib/offline/queue";
 import { borrarEvento, registrarEvento } from "@/lib/eventos";
-import { CROMO_PORTERIA, CuadriculaPorteria } from "@/components/partido/CuadriculaPorteria";
+import { CROMO_PORTERIA_LG, CuadriculaPorteria } from "@/components/partido/CuadriculaPorteria";
 import { PanelStats } from "@/components/partido/PanelStats";
 import { useFullscreenHorizontal } from "@/hooks/useFullscreenHorizontal";
 import { useMovilHorizontal } from "@/hooks/useMovilHorizontal";
@@ -84,12 +84,11 @@ import type {
 
 /** Pantalla fija (`lg:`): alto fijo de la tarjeta de estadísticas bajo la
  * portería, para poder calcular de antemano el tamaño de la portería. */
-const ALTO_STATS_LG = 92;
-/** Pantalla fija: ancho de la columna central = ancho de la portería 3:2 lo
- * más grande posible. Limitado por el ancho (el envoltorio menos padding,
- * huecos y los mínimos de las laterales, 210 y 300 px) o por el alto (el
- * envoltorio menos padding, estadísticas, su hueco y lo que no es red). */
-const ANCHO_PORTERIA_LG = `min(100cqw - 4rem - 210px - 300px, (100cqh - 2 * var(--pad-y) - var(--alto-stats) - 0.75rem - ${CROMO_PORTERIA}px) * 1.5)`;
+const ALTO_STATS_LG = 56;
+/** Pantalla fija: ancho de la portería 3:2 (y de las estadísticas bajo
+ * ella) — el ancho de la columna central o el que permite su alto (menos
+ * estadísticas, su hueco de 8 px y lo que no es red), el menor. */
+const ANCHO_PORTERIA_LG = `min(100cqw, (100cqh - var(--alto-stats) - 0.5rem - var(--cromo-porteria)) * 1.5)`;
 
 /**
  * Marcador en vivo — reloj por partes, selector de jugador/a por chips
@@ -1480,7 +1479,7 @@ export function ContadoresEnVivo({
    * guarda solo el que corresponde al puesto del jugador (`origenSel`, puesto
    * al seleccionarlo) o "7m" con el interruptor de penalti — decisión del
    * usuario: no compensaba un toque más por tiro. */
-  function bloqueZona(ajustarAlto: boolean) {
+  function bloqueZona(ajustarAlto: boolean, anchoCompleto = false) {
     return (
       <div className={cn(ajustarAlto && "h-full")}>
         <CuadriculaPorteria
@@ -1488,6 +1487,7 @@ export function ContadoresEnVivo({
           resaltado={!!accionPendiente || zonaPendiente !== null}
           compacto={compacto}
           ajustarAlto={ajustarAlto}
+          anchoCompleto={anchoCompleto}
           onZona={tocarZona}
           conteosPorZona={conteosPorZona}
           zonaArmada={zonaPendiente}
@@ -1808,7 +1808,7 @@ export function ContadoresEnVivo({
     <div
       className={cn(
         "flex shrink-0 items-center border-b border-white/[.09] bg-[var(--color-ink)]",
-        compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2 lg:py-1.5",
+        compacto ? "gap-2 px-3 py-1.5" : "flex-wrap gap-x-3 gap-y-1.5 px-4 py-2 lg:py-1.5 lg:[@media(max-height:640px)]:py-1",
       )}
     >
       <button onClick={onBack} aria-label="Volver a Partido" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center text-white/60 hover:text-white/80">
@@ -1818,8 +1818,8 @@ export function ContadoresEnVivo({
       {!compacto && (
         <div className="hidden w-[240px] min-w-0 shrink items-center gap-3 lg:flex xl:w-[300px]">
           <div className="min-w-0 flex-1 border-l-[3px] border-[var(--color-accent)] pl-3">
-            <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-white">{statusMain}</div>
-            <div className="mt-0.5 line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/60">{statusHint}</div>
+            <div className="line-clamp-2 text-[15px] font-semibold leading-tight text-white lg:[@media(max-height:640px)]:line-clamp-1">{statusMain}</div>
+            <div className="mt-0.5 line-clamp-2 text-[11px] font-semibold uppercase leading-snug tracking-[0.06em] text-white/60 lg:[@media(max-height:640px)]:line-clamp-1">{statusHint}</div>
           </div>
           {botonAnular}
         </div>
@@ -1827,8 +1827,8 @@ export function ContadoresEnVivo({
 
       <div className={cn("flex flex-1 items-center justify-center gap-2 sm:gap-3 md:gap-5", compacto ? "min-w-[180px]" : "min-w-[230px]")}>
         <div className="min-w-0 text-right">
-          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] sm:tracking-[0.08em]">{equipoNombre ?? "Nosotros"}</div>
-          <div className={cn("stat-number leading-none text-white", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[40px]")}>{golesFavor(eventos)}</div>
+          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--color-accent)] sm:tracking-[0.08em] lg:[@media(max-height:640px)]:leading-[13px]">{equipoNombre ?? "Nosotros"}</div>
+          <div className={cn("stat-number text-white", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[36px]", "leading-none")}>{golesFavor(eventos)}</div>
           {/* Cuenta atrás de las exclusiones en curso, justo bajo nuestros goles. */}
           {excluidos.length > 0 && (
             <div className="mt-1 flex flex-wrap justify-end gap-1">
@@ -1853,19 +1853,21 @@ export function ContadoresEnVivo({
               "stat-number leading-none tracking-[0.04em]",
               compacto ? "text-2xl" : "text-[38px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[34px] lg:[@media(max-height:640px)]:text-[30px]",
               relojParado ? "text-[var(--color-accent)]" : "text-white",
+              // Al final: tailwind-merge quita `leading-*` si va antes de un tamaño.
+              "leading-none",
             )}
           >
             {formatoReloj(segundosPartido(cronometro, duracionParteMin))}
           </div>
-          <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-white/60">
+          <div className="mt-1 flex items-center justify-center gap-1.5 text-[11px] lg:[@media(max-height:640px)]:leading-[13px] font-semibold uppercase tracking-[0.08em] text-white/60">
             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: corriendo ? "#4ddc8a" : "#8a8a92" }} />
             {cronometro?.parte === 2 ? "2ª parte" : "1ª parte"}
             {!compacto && <span className="text-white/45">· {estado}</span>}
           </div>
         </div>
         <div className="min-w-0 text-left">
-          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60 sm:tracking-[0.08em]">{partido.rival}</div>
-          <div className={cn("stat-number leading-none text-white/60", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[40px]")}>{golesContra(eventos)}</div>
+          <div className="truncate text-[11px] font-semibold uppercase tracking-[0.04em] text-white/60 sm:tracking-[0.08em] lg:[@media(max-height:640px)]:leading-[13px]">{partido.rival}</div>
+          <div className={cn("stat-number text-white/60", compacto ? "text-[34px]" : "text-[56px] lg:[@media(min-height:641px)_and_(max-height:800px)]:text-[48px] lg:[@media(max-height:640px)]:text-[36px]", "leading-none")}>{golesContra(eventos)}</div>
           {/* Cuenta atrás de las exclusiones del rival, bajo sus goles. */}
           {excluidosRival.length > 0 && (
             <div className="mt-1 flex flex-wrap justify-start gap-1">
@@ -2054,35 +2056,27 @@ export function ContadoresEnVivo({
           scroll de página para registrar: la lista de jugadores y la
           cronología se desplazan dentro de su columna si son largas (y la
           columna de botones, solo si la pantalla es muy baja).
-          La columna central mide justo lo que la portería (3:2, lo más
-          grande que quepa en el alto que deja la tarjeta de estadísticas,
-          de alto fijo): el ancho que sobra lo absorben las laterales hasta
-          su tope y, si aún sobra, el conjunto se centra — nunca huecos a los
-          lados de la portería. Por debajo de `lg` (móvil en vertical) no
-          cabe todo: se apila y la página hace scroll, como antes.
-          El envoltorio es el contenedor de tamaño (`cqw`/`cqh`) del que sale
-          ese ancho, y el lienzo de la textura del marcador. */}
-      <div
-        className="relative lg:min-h-0 lg:flex-1 lg:[container-type:size] lg:[@media(max-height:640px)]:[--pad-y:8px]"
-        style={{ "--pad-y": "12px", "--alto-stats": `${ALTO_STATS_LG}px` } as React.CSSProperties}
-      >
-      <div
-        className="relative flex flex-col gap-4 p-3 lg:grid lg:h-full lg:grid-cols-[minmax(210px,380px)_var(--ancho-porteria)_minmax(300px,480px)] lg:grid-rows-[minmax(0,1fr)] lg:justify-center lg:gap-4 lg:px-4 lg:py-[var(--pad-y)]"
-        style={{ "--ancho-porteria": ANCHO_PORTERIA_LG } as React.CSSProperties}
-      >
+          Laterales con tope (jugadores ≤ 300 px, botones ≤ 400 px): todo el
+          ancho que sobra va a la columna central. Por debajo de `lg` (móvil
+          en vertical) no cabe todo: se apila y la página hace scroll.
+          El envoltorio es el lienzo de la textura del marcador. */}
+      <div className="relative lg:min-h-0 lg:flex-1">
+      <div className="relative flex flex-col gap-4 p-3 lg:grid lg:h-full lg:grid-cols-[clamp(220px,18vw,300px)_minmax(0,1fr)_clamp(300px,24vw,400px)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:px-4 lg:py-3 lg:[@media(max-height:640px)]:py-1.5">
         {/* Sobre las columnas de portería y botones (área de rejilla 2-3). */}
         <div className="hidden lg:contents">{tiraPropuestaEn("absolute inset-x-0 top-0 z-20 lg:col-[2/4] lg:row-[1]")}</div>
         <div className="lg:hidden">{bloqueJugadores(false)}</div>
         <div className="hidden min-h-0 lg:block">{bloqueJugadores(true)}</div>
 
-        {/* Columna central: portería y, SIEMPRE debajo (nunca a su derecha),
-            las estadísticas en una franja baja del mismo ancho. */}
-        <div className="flex min-h-0 flex-col gap-3">
-          <div className="lg:min-h-0 lg:flex-1">
+        {/* Columna central (contenedor de tamaño): portería 3:2 lo más grande
+            que quepa — ancho = mín(ancho de la columna, (alto − estadísticas −
+            hueco − cabecera/rótulos de la portería) × 1,5) —, centrada, y
+            SIEMPRE debajo las estadísticas en una franja del mismo ancho. */}
+        <div className={cn("min-h-0 lg:[container-type:size]", CROMO_PORTERIA_LG)} style={{ "--alto-stats": `${ALTO_STATS_LG}px` } as React.CSSProperties}>
+          <div className="flex flex-col gap-3 lg:mx-auto lg:h-full lg:w-[var(--ancho-porteria)] lg:justify-center lg:gap-2" style={{ "--ancho-porteria": ANCHO_PORTERIA_LG } as React.CSSProperties}>
             <div className="lg:hidden">{bloqueZona(false)}</div>
-            <div className="hidden h-full lg:block">{bloqueZona(true)}</div>
+            <div className="hidden lg:block">{bloqueZona(false, true)}</div>
+            <div className="shrink-0 lg:h-[var(--alto-stats)]">{panelStats}</div>
           </div>
-          <div className="shrink-0 lg:h-[var(--alto-stats)]">{panelStats}</div>
         </div>
 
         <div className="flex min-h-0 flex-col gap-4 lg:overflow-y-auto lg:overscroll-contain">
