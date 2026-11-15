@@ -54,7 +54,10 @@ export function SeccionPartido({
   const p = desarrollo.probabilidad;
   const momento = p.disponible ? p.valor.momentoClave : null;
   const pMomento = momento && p.disponible ? p.valor.serie.find((x) => x.segundo === momento.segundo)?.pGanar : undefined;
-  const titular = desarrollo.titular ?? (m.disponible ? titularMarcador(m.valor) : null);
+  // Con acciones que no suman el resultado oficial, ni titular ni momento
+  // clave salen de un marcador incompleto.
+  const incompleto = resultado.discrepancia != null;
+  const titular = incompleto ? null : (desarrollo.titular ?? (m.disponible ? titularMarcador(m.valor) : null));
 
   const parciales = desarrollo.parciales.disponible ? desarrollo.parciales.valor : [];
   const efectos = desarrollo.efectoTiemposMuertos.disponible ? desarrollo.efectoTiemposMuertos.valor : [];
@@ -85,6 +88,13 @@ export function SeccionPartido({
         ¿Cómo fue el partido?
       </h2>
       <div className="card-surface flex flex-col gap-4 p-4 md:p-6">
+        {incompleto && (
+          <p className="text-[15px] font-semibold leading-snug text-[var(--color-ink)]">
+            {resultado.sinGoles
+              ? "Sin goles registrados: el gráfico muestra solo lo registrado."
+              : `Las acciones registradas no cuadran con el resultado oficial (${marcadorTexto(resultado.favor, resultado.contra)}): el gráfico muestra solo lo registrado.`}
+          </p>
+        )}
         {titular && (
           <p className={TITULAR}>
             <SinCortarMarcadores texto={equipos.t(titular)} />
@@ -94,16 +104,18 @@ export function SeccionPartido({
           <SinDatos>{m.motivo}.</SinDatos>
         ) : (
           <>
-            <p className="-mt-1 text-[15px] leading-snug text-[var(--color-text-muted)]">
-              <SinCortarMarcadores texto={`${titularMarcador(m.valor)}.`} />
-              {momento && pMomento != null && (
-                <>
-                  {" "}
-                  En el momento clave (min {momento.minuto}, {equipos.t(queMomento(momento))}) la probabilidad de ganar pasó del{" "}
-                  {porcentaje(pMomento - momento.delta)} al {porcentaje(pMomento)}.
-                </>
-              )}
-            </p>
+            {!incompleto && (
+              <p className="-mt-1 text-[15px] leading-snug text-[var(--color-text-muted)]">
+                <SinCortarMarcadores texto={`${titularMarcador(m.valor)}.`} />
+                {momento && pMomento != null && (
+                  <>
+                    {" "}
+                    En el momento clave (min {momento.minuto}, {equipos.t(queMomento(momento))}) la probabilidad de ganar pasó del{" "}
+                    {porcentaje(pMomento - momento.delta)} al {porcentaje(pMomento)}.
+                  </>
+                )}
+              </p>
+            )}
 
             <div className="flex flex-col gap-3">
               <div
@@ -136,12 +148,6 @@ export function SeccionPartido({
               <p className="min-h-[1.4em] text-[15px] font-semibold leading-snug text-[var(--color-ink)]" aria-live="polite">
                 <SinCortarMarcadores texto={`${frase ?? "Nada movió el marcador más de la cuenta"}.`} />
               </p>
-              {resultado.discrepancia && (
-                <p className="text-[13px] leading-snug text-[var(--color-text-muted)]">
-                  El gráfico sigue las acciones registradas, que acaban en {marcadorTexto(resultado.registrado.favor, resultado.registrado.contra)}; el resultado oficial fue{" "}
-                  {marcadorTexto(resultado.favor, resultado.contra)}.
-                </p>
-              )}
               <GraficoMarcador r={m.valor} modo={modo} movimientos={movimientos} resaltado={resaltado} />
             </div>
           </>

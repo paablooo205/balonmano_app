@@ -21,6 +21,7 @@ import { tipoLanzamiento } from "./xg";
 
 const SIN_SEGUNDO = "Este partido no tiene el segundo exacto de cada acción";
 export const SIN_RESULTADO_COMPLETO = "Las acciones registradas no suman el resultado oficial: faltan acciones por registrar";
+export const SIN_GOLES = "Sin goles registrados";
 
 /** El resultado del partido: el oficial (`partido.resultado`) si está escrito;
  * si no, lo que suman las acciones. Si no cuadran, `discrepancia` dice por
@@ -30,6 +31,8 @@ export type ResultadoFicha = {
   contra: number;
   registrado: { favor: number; contra: number };
   discrepancia: string | null;
+  /** Ni resultado escrito ni ningún gol registrado: no hay marcador que enseñar (nunca un 0-0 inventado). */
+  sinGoles: boolean;
 };
 
 export type FilaVia = {
@@ -104,12 +107,14 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
   const { golesFavor, golesContra } = a.posesiones.conteo;
   // `marcadorNumerico` sin eventos lee el resultado escrito a mano.
   const oficial = marcadorNumerico(partido, []);
-  const cuadra = !oficial || (oficial.favor === golesFavor && oficial.contra === golesContra);
+  const sinGoles = !oficial && golesFavor + golesContra === 0;
+  const cuadra = !sinGoles && (!oficial || (oficial.favor === golesFavor && oficial.contra === golesContra));
   const resultado: ResultadoFicha = {
     favor: oficial?.favor ?? golesFavor,
     contra: oficial?.contra ?? golesContra,
     registrado: { favor: golesFavor, contra: golesContra },
-    discrepancia: cuadra ? null : SIN_RESULTADO_COMPLETO,
+    discrepancia: sinGoles ? SIN_GOLES : cuadra ? null : SIN_RESULTADO_COMPLETO,
+    sinGoles,
   };
 
   const probabilidadBruta: Metrica<ResultadoProbabilidad> = !a.calidad.tieneSegundo
