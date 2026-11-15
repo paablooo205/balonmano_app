@@ -198,7 +198,7 @@ export function SeccionPorterias({ porterias, jugadores }: { porterias: Porteria
                       <span className="stat-number text-right text-[16px] text-[var(--color-text-muted)]">{nombres.dorsal(p.porteroId) ?? "–"}</span>
                       <span className="min-w-0 text-[13px] leading-snug text-[var(--color-text-muted)]">
                         <b className="font-semibold text-[var(--color-ink)]">{nombres.nombre(p.porteroId) || "Portero"}</b> · {p.paradas} de {p.tirosAPuerta}{" "}
-                        a puerta
+                        a puerta en juego
                         {p.sieteRecibidos > 0 && (
                           <span className="block">
                             7 metros: paró {p.sieteParados} de {p.sieteRecibidos}

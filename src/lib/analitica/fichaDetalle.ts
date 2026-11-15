@@ -99,15 +99,24 @@ export function porteriasFicha(eventos: EventosRow[], a: AnalisisPartido, evento
     nuestraPorteria: mapa(rival, (e) => e.resultado === "parado", (z) => 1 - a.modelos.psxgRival.porZona[z]),
     sietePropio: resumenSiete(eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && e.es_penalti), a.modelos.xg["7m"]),
     sieteRival: resumenSiete(eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "rival" && e.es_penalti), normalSieteRival),
-    porteros: a.porteros
-      .map((p) => ({
-        porteroId: p.porteroId,
-        tirosAPuerta: p.tirosAPuerta,
-        paradas: p.tirosAPuerta - p.goles,
-        evitados: p.evitados,
-        sieteRecibidos: p.sieteRecibidos,
-        sieteParados: p.sieteParados,
-      }))
+    // Mismo conjunto que "Qué supuso cada acción": todo tiro rival a puerta
+    // (gol o parado) con ese portero, en juego y en 7 m por separado; los
+    // goles evitados salen solo de los que tienen zona (PSxG).
+    porteros: [...new Set(eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "rival").map((e) => e.jugador_id))]
+      .map((id) => {
+        const suyos = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "rival" && e.jugador_id === id && (e.resultado === "gol" || e.resultado === "parado"));
+        const juego = suyos.filter((e) => !e.es_penalti);
+        const siete = suyos.filter((e) => e.es_penalti);
+        return {
+          porteroId: id,
+          tirosAPuerta: juego.length,
+          paradas: juego.filter((e) => e.resultado === "parado").length,
+          evitados: a.porteros.find((p) => p.porteroId === id)?.evitados ?? 0,
+          sieteRecibidos: siete.length,
+          sieteParados: siete.filter((e) => e.resultado === "parado").length,
+        };
+      })
+      .filter((p) => p.tirosAPuerta + p.sieteRecibidos > 0)
       .sort((x, y) => y.tirosAPuerta - x.tirosAPuerta),
   };
 }

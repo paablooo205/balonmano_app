@@ -63,7 +63,9 @@ function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: Jugad
                 {p.paradas}
                 <span className="text-[var(--color-text-muted)]">/{p.tirosAPuerta}</span>
               </span>
-              <span className="text-[13px] font-semibold text-[var(--color-ink)]">paradas a puerta</span>
+              <span className="text-[13px] font-semibold text-[var(--color-ink)]">
+                paradas en juego{p.sieteRecibidos > 0 ? ` · 7 m: ${p.sieteParados} de ${p.sieteRecibidos}` : ""}
+              </span>
               <ChipTono tono={t.tono}>{t.tono === "igual" ? "lo esperado" : `${t.valor} ${t.linea}`}</ChipTono>
             </div>
           );

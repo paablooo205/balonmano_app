@@ -109,11 +109,15 @@ function PorJugador({ tipo, b, nombres }: { tipo: TipoBloque; b: BloqueAccion; n
         const l = lineaAccion(tipo, f);
         const dorsal = nombres.dorsal(f.jugadorId);
         const impacto = tipo === "fallos" ? f.contra : f.gol;
+        // Paradas: el mismo conjunto que la tarjeta del portero (en juego + 7 m), dicho explícitamente.
+        const siete = tipo === "paradas" ? b.acciones.filter((c) => c.jugadorId === f.jugadorId && c.evento.es_penalti).length : 0;
+        const alcance = tipo === "paradas" ? ` (${f.total - siete} en juego${siete > 0 ? `, ${siete} en 7 m` : ""})` : "";
         return (
           <li key={f.jugadorId ?? "sin"} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-2">
             <span className="stat-number text-right text-[16px] text-[var(--color-text-muted)]">{dorsal ?? "–"}</span>
             <span className="min-w-0 text-[13px] leading-snug text-[var(--color-text-muted)]">
               <b className="font-semibold text-[var(--color-ink)]">{nombres.nombre(f.jugadorId) || "Sin asignar"}</b> · {l.cuantas}
+              {alcance}
               <span className="block">{l.detalle}</span>
             </span>
             <span
@@ -361,7 +365,7 @@ function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres 
           v={valoracion.fallos}
           normal={normales.fallosContra}
           nombres={nombres}
-          pie={golesNoContra > 0 ? `Otros ${golesNoContra} acabaron en gol suyo, pero sin contra (en rosa).` : undefined}
+          pie={`Solo cuenta un gol suyo si llegó en la posesión que empezó con ese fallo (sin ningún otro ataque nuestro en medio).${golesNoContra > 0 ? ` Otros ${golesNoContra} acabaron así pero sin contra (en rosa).` : ""}`}
         />
       </div>
 
