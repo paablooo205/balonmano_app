@@ -51,7 +51,7 @@ export default function AnalisisFicha({
   return (
     <div className="flex flex-col gap-6 md:gap-8">
       <SeccionResumen golesFavor={analisis.golesFavor} golesContra={analisis.golesContra} factores={analisis.factores} claves={conclusiones.claves} />
-      <SeccionPartido desarrollo={analisis.desarrollo} marcador={analisis.marcador} />
+      <SeccionPartido desarrollo={analisis.desarrollo} marcador={analisis.marcador} sanciones={analisis.sanciones} consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionAtaque ataque={analisis.ataque} jugadores={jugadores} />
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />

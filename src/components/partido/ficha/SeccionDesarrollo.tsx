@@ -63,11 +63,12 @@ export function SeccionDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha 
 
 
 /** Parciales, sequías y efecto de cada tiempo muerto (sirve también a "¿Cómo fue el partido?"). */
-export function ListasDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }) {
+export function ListasDesarrollo({ desarrollo, soloSequias = false }: { desarrollo: DesarrolloFicha; soloSequias?: boolean }) {
   const { parciales, sequias, efectoTiemposMuertos, duracionTotalSeg } = desarrollo;
   const maxMin = duracionTotalSeg / 60;
   return (
-    <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--color-border)] pt-4 md:grid-cols-2 xl:grid-cols-3">
+    <div className={soloSequias ? "flex flex-col gap-2" : "grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--color-border)] pt-4 md:grid-cols-2 xl:grid-cols-3"}>
+      {!soloSequias && (
       <Bloque titulo="Parciales">
         {!parciales.disponible ? (
           <Vacio>{parciales.motivo}</Vacio>
@@ -88,6 +89,7 @@ export function ListasDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }
         )}
       </Bloque>
 
+      )}
       <Bloque titulo="Sequías (5 min o más sin marcar)">
         {!sequias.disponible ? (
           <Vacio>{sequias.motivo}</Vacio>
@@ -110,6 +112,7 @@ export function ListasDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }
         )}
       </Bloque>
 
+      {!soloSequias && (
       <Bloque titulo="Efecto de cada tiempo muerto">
         {!efectoTiemposMuertos.disponible ? (
           <Vacio>{efectoTiemposMuertos.motivo}</Vacio>
@@ -146,6 +149,7 @@ export function ListasDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }
           <p className="text-[11px] text-[var(--color-text-muted)]">Parcial de los 5 minutos antes → 5 minutos después.</p>
         )}
       </Bloque>
+      )}
     </div>
   );
 }
