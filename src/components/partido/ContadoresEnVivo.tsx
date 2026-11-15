@@ -5,6 +5,7 @@ import { encolarOperacion, esErrorDeRed } from "@/lib/offline/queue";
 import { borrarEvento, registrarEvento } from "@/lib/eventos";
 import { CROMO_PORTERIA_LG, CuadriculaPorteria } from "@/components/partido/CuadriculaPorteria";
 import { PanelStats } from "@/components/partido/PanelStats";
+import { TexturaMarcador } from "@/components/partido/TexturaMarcador";
 import { useFullscreenHorizontal } from "@/hooks/useFullscreenHorizontal";
 import { useMovilHorizontal } from "@/hooks/useMovilHorizontal";
 import {
@@ -2016,7 +2017,7 @@ export function ContadoresEnVivo({
   if (compacto) {
     return (
       <div
-        className="fixed inset-0 z-50 flex flex-col bg-[#0d0d0f]"
+        className="marcador-vivo fixed inset-0 z-50 flex flex-col bg-[#0d0d0f]"
         style={{ paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" }}
       >
         {cabecera}
@@ -2026,6 +2027,7 @@ export function ContadoresEnVivo({
         {preguntaFaseEl}
         <div className="shrink-0">{barraEstado}</div>
         <div className="relative grid min-h-0 flex-1 grid-cols-[112px_minmax(0,1fr)_minmax(0,250px)_132px] grid-rows-[minmax(0,1fr)] gap-2.5 p-2">
+          <TexturaMarcador />
           {/* 8px de padding + 112px de columna + 10px de hueco. */}
           {tiraPropuestaEn("absolute left-[130px] right-2 top-2 z-20")}
           <div className="min-h-0">{bloqueJugadores(true)}</div>
@@ -2039,7 +2041,7 @@ export function ContadoresEnVivo({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#0d0d0f] lg:overflow-hidden"
+      className="marcador-vivo fixed inset-0 z-50 flex flex-col overflow-y-auto bg-[#0d0d0f] lg:overflow-hidden"
       style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       {cabecera}
@@ -2061,6 +2063,7 @@ export function ContadoresEnVivo({
           en vertical) no cabe todo: se apila y la página hace scroll.
           El envoltorio es el lienzo de la textura del marcador. */}
       <div className="relative lg:min-h-0 lg:flex-1">
+      <TexturaMarcador />
       <div className="relative flex flex-col gap-4 p-3 lg:grid lg:h-full lg:grid-cols-[clamp(220px,18vw,300px)_minmax(0,1fr)_clamp(300px,24vw,400px)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4 lg:px-4 lg:py-3 lg:[@media(max-height:640px)]:py-1.5">
         {/* Sobre las columnas de portería y botones (área de rejilla 2-3). */}
         <div className="hidden lg:contents">{tiraPropuestaEn("absolute inset-x-0 top-0 z-20 lg:col-[2/4] lg:row-[1]")}</div>
@@ -2260,7 +2263,7 @@ function ChipJugador({
         compacto
           ? cn("w-full gap-1.5 py-1 pl-1 pr-2", conPor ? "min-h-11" : "h-11")
           : cn("gap-2.5 py-1.5 pl-1.5 pr-3.5", conPor ? "min-h-14 lg:min-h-12 grande:min-h-14" : "h-14 lg:h-12 grande:h-14"),
-        activo ? "border-white bg-white" : banquillo ? "border-dashed border-white/[.14] bg-transparent opacity-70" : "border-white/[.1] bg-white/[.05]",
+        activo ? "border-white bg-white" : banquillo ? "border-dashed border-white/[.14] bg-[#0d0d0f] opacity-70" : "border-white/[.1] bg-white/[.05]",
         temblando && "animate-temblor ring-2 ring-[var(--color-accent)] ring-offset-2 ring-offset-[#0d0d0f] motion-reduce:animate-none",
       )}
     >
