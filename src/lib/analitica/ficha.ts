@@ -8,8 +8,9 @@ import { analizarConsecuencias, type AnalisisConsecuencias } from "./consecuenci
 import { resumenMarcador, resumenSanciones, type ResumenMarcador, type ResumenSanciones } from "./marcador";
 import { impactoJugadores, porteriasFicha, type FilaImpacto, type PorteriasFicha } from "./fichaDetalle";
 import { MIN_TIROS_COLOCACION } from "./constantes";
-import { analizarPartido, type ContextoTemporada } from "./index";
+import { analizarPartido, type AnalisisPartido, type ContextoTemporada, type Modelos } from "./index";
 import type { Descomposicion } from "./factores";
+import { tiemposJugados, type TiempoJugado } from "./tiempo";
 import { intervalosExclusion, type IntervaloExclusion } from "./numericas";
 import { SIN_FUERA_RIVAL } from "./posesiones";
 import { calcularProbabilidad, elegirMomentoClave, type ResultadoProbabilidad } from "./probabilidad";
@@ -68,6 +69,11 @@ export type AnalisisFicha = {
   /** Qué decidió el partido: goles de cada factor frente a un partido normal nuestro. */
   factores: Descomposicion;
   sanciones: ResumenSanciones;
+  /** Para el panel de cada jugador: pista (+/−, con/sin) y modelos de la temporada. */
+  pista: AnalisisPartido["pista"];
+  modelos: Modelos;
+  /** Tiempo jugado exacto de cada jugador (o el motivo si no hay registro de cambios). */
+  tiempos: Metrica<Map<string, TiempoJugado>>;
 };
 
 /** Una fila de acierto frente a la temporada, con tono y certeza. */
@@ -178,6 +184,9 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
     porterias,
     marcador: resumenMarcador(partido, eventos),
     factores: a.factores,
+    pista: a.pista,
+    modelos: a.modelos,
+    tiempos: tiemposJugados(partido, eventos),
     sanciones: resumenSanciones(partido, eventos),
     jugadores: impactoJugadores(eventos, a, consecuencias, porterias.porteros, eventosOtros),
     desarrollo,

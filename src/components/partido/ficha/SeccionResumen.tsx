@@ -11,10 +11,10 @@ import { ChipCerteza, SinCortarMarcadores } from "./Piezas";
 const golesTexto = (r: number) => (r === 0 ? "como siempre" : `${conSigno(r)} ${Math.abs(r) === 1 ? "gol" : "goles"}`);
 
 /** Barra divergente de un factor: verde a la derecha (sumó), rojo a la izquierda (restó). */
-function FilaFactor({ etiqueta, valor, escala }: { etiqueta: string; valor: number | null; escala: number }) {
+export function FilaFactor({ etiqueta, valor, escala, textoCero = "como siempre" }: { etiqueta: string; valor: number | null; escala: number; textoCero?: string }) {
   const r = valor == null ? null : redondear(valor);
   const ancho = valor == null ? 0 : Math.min(50, (Math.abs(valor) / escala) * 50);
-  const texto = r == null ? "sin datos" : golesTexto(r);
+  const texto = r == null ? "sin datos" : r === 0 ? textoCero : golesTexto(r);
   return (
     <li className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_5.5rem] items-center gap-x-3 py-1.5 md:grid-cols-[10rem_minmax(0,1fr)_7rem]">
       <span className="truncate text-[13px] font-semibold text-[var(--color-ink)]">{etiqueta}</span>

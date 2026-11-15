@@ -88,6 +88,8 @@ export type ResumenSanciones = {
   avisos: { jugadorId: string; exclusiones: number }[];
   /** Sanciones sin segundo (no se pueden situar en el tiempo). */
   sinMinuto: number;
+  /** Exclusiones (2′ y rojas) sin segundo de cada equipo: cuentan, pero sin parcial. */
+  exclusionesSinMinuto: { propio: number; rival: number };
 };
 
 export function resumenSanciones(partido: PartidosRow, eventosPartido: EventosRow[]): ResumenSanciones {
@@ -128,5 +130,9 @@ export function resumenSanciones(partido: PartidosRow, eventosPartido: EventosRo
     rivales: lado("rival"),
     avisos: [...porJugador].filter(([, n]) => n >= EXCLUSIONES_AVISO).map(([jugadorId, exclusiones]) => ({ jugadorId, exclusiones })),
     sinMinuto: eventos.filter((e) => esSancion(e) && e.segundo == null).length,
+    exclusionesSinMinuto: {
+      propio: eventos.filter((e) => e.segundo == null && e.equipo_origen === "propio" && (e.tipo === "exclusion" || (e.tipo === "tarjeta" && e.color_tarjeta === "roja"))).length,
+      rival: eventos.filter((e) => e.segundo == null && e.equipo_origen === "rival" && (e.tipo === "exclusion" || (e.tipo === "tarjeta" && e.color_tarjeta === "roja"))).length,
+    },
   };
 }

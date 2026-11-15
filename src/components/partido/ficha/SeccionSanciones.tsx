@@ -151,7 +151,7 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
   );
 }
 
-/** "Sanciones: quién, cuándo y qué costaron" (sustituye a MarcadorSanciones en local). */
+/** "¿Qué nos costaron las sanciones?" (sustituye a MarcadorSanciones en la ficha del cuerpo técnico). */
 export function SeccionSanciones({ sanciones: r, jugadores, duracionSeg }: { sanciones: ResumenSanciones; jugadores: JugadoresRow[]; duracionSeg: number }) {
   const nombres = nombresDe(jugadores);
   const equipos = useEquipos();

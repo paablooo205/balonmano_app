@@ -1,12 +1,14 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useContextoTemporada } from "@/hooks/useContextoTemporada";
 import { paraLaSemana, tresClaves } from "@/lib/analitica/conclusiones";
 import { analizarFicha } from "@/lib/analitica/ficha";
+import { analizarJugador } from "@/lib/analitica/jugador";
 import { nombrar, nombresEquipos } from "@/lib/analitica/textos";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 import { ETIQUETA_SECCION } from "./estilo";
 import { ProveedorEquipos } from "./equipos";
 import { nombresDe } from "./nombres";
+import { PanelJugadorFicha } from "./PanelJugadorFicha";
 import { SeccionAtaque } from "./SeccionAtaque";
 import { SeccionConsecuencias } from "./SeccionConsecuencias";
 import { SeccionJugadores } from "./SeccionJugadores";
@@ -18,23 +20,23 @@ import { SeccionSemana } from "./SeccionSemana";
 
 /** La ficha nueva, contada de arriba abajo: lo que hay que saber, cómo fue,
  * cómo atacamos, qué supusieron las acciones, porterías, sanciones, quién
- * marcó la diferencia y qué trabajar. Solo en desarrollo por ahora:
- * FichaTecnica la carga con `import.meta.env.DEV` y deja de pintar los
- * gráficos antiguos a los que sustituye. */
+ * marcó la diferencia y qué trabajar. FichaTecnica la carga para el cuerpo
+ * técnico (no en la ficha compartida) y deja de pintar los gráficos antiguos
+ * a los que sustituye. */
 export default function AnalisisFicha({
   partido,
   eventos,
   jugadores,
   nombreEquipo,
-  onSeleccionarJugador,
 }: {
   partido: PartidosRow;
   eventos: EventosRow[];
   jugadores: JugadoresRow[];
   /** Nombre de nuestro equipo (el del rival sale del partido). */
   nombreEquipo: string;
-  onSeleccionarJugador: (j: JugadoresRow) => void;
 }) {
+  // El panel de jugador nuevo vive aquí: necesita el análisis y la temporada.
+  const [jugadorPanel, setJugadorPanel] = useState<JugadoresRow | null>(null);
   const contexto = useContextoTemporada(partido.equipo_id, true);
   // Todo el análisis se calcula una vez por partido/temporada.
   const analisis = useMemo(() => (contexto ? analizarFicha(partido, eventos, contexto) : null), [partido, eventos, contexto]);
@@ -47,6 +49,11 @@ export default function AnalisisFicha({
     const conNombres = <T extends { texto: string; accion: string | null }>(c: T): T => ({ ...c, texto: nombrar(c.texto, equipos), accion: c.accion && nombrar(c.accion, equipos) });
     return { claves: tresClaves(analisis, nombre).map(conNombres), semana: paraLaSemana(analisis, nombre).map(conNombres) };
   }, [analisis, jugadores, equipos]);
+
+  const panel = useMemo(
+    () => (jugadorPanel && analisis && contexto ? analizarJugador(analisis, jugadorPanel.id, partido, eventos, contexto) : null),
+    [jugadorPanel, analisis, contexto, partido, eventos],
+  );
 
   if (!analisis || !conclusiones) {
     return (
@@ -65,8 +72,9 @@ export default function AnalisisFicha({
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />
       <SeccionSanciones sanciones={analisis.sanciones} jugadores={jugadores} duracionSeg={analisis.desarrollo.duracionTotalSeg} />
-      <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
+      <SeccionJugadores filas={analisis.jugadores} tiempos={analisis.tiempos} jugadores={jugadores} onSeleccionar={setJugadorPanel} />
       <SeccionSemana tareas={conclusiones.semana} />
+      {jugadorPanel && panel && <PanelJugadorFicha j={panel} jugador={jugadorPanel} onCerrar={() => setJugadorPanel(null)} />}
     </div>
     </ProveedorEquipos>
   );

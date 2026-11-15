@@ -60,3 +60,14 @@ describe("sanciones", () => {
     expect(titularSanciones(resumenSanciones(partidoFixture(), [gol("propio", 10)]))).toBe("Partido sin sanciones");
   });
 });
+
+describe("sanciones sin minuto", () => {
+  it("se cuentan por equipo y se dice que no se sabe qué costaron", () => {
+    const sinMin = (equipo: "propio" | "rival") => ({ ...excl(equipo, 0), segundo: null });
+    const r = resumenSanciones(partidoFixture(), [sinMin("propio"), sinMin("propio"), sinMin("rival")]);
+    expect(r.exclusionesSinMinuto).toEqual({ propio: 2, rival: 1 });
+    expect(titularSanciones(r, { nuestro: "BM Coras", rival: "Bidasoa", n: "Coras", r: "Bidasoa" })).toBe(
+      "3 exclusiones (2 de Coras y 1 de Bidasoa) sin minuto apuntado: no se puede saber qué costaron",
+    );
+  });
+});

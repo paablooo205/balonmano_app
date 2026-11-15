@@ -485,11 +485,22 @@ export function titularSanciones(
     propias: { exclusiones: number; favor: number; contra: number };
     rivales: { exclusiones: number; favor: number; contra: number };
     sanciones: unknown[];
+    sinMinuto?: number;
+    exclusionesSinMinuto?: { propio: number; rival: number };
   },
   equipos?: NombresEquipos,
 ): string {
   const { propias: p, rivales: s } = r;
-  if (r.sanciones.length === 0) return "Partido sin sanciones";
+  if (r.sanciones.length === 0) {
+    // Sin minuto apuntado: se cuentan, pero no se puede saber qué costaron.
+    const x = r.exclusionesSinMinuto;
+    if (!r.sinMinuto) return "Partido sin sanciones";
+    const n = x ? x.propio + x.rival : 0;
+    if (!x || n === 0) return `${r.sinMinuto} ${r.sinMinuto === 1 ? "tarjeta" : "tarjetas"}, sin minuto apuntado`;
+    const de = (k: number, quien: string) => `${k} de ${quien}`;
+    const quienes = [x.propio > 0 ? de(x.propio, equipos?.n ?? "los nuestros") : null, x.rival > 0 ? de(x.rival, equipos?.r ?? "ellos") : null].filter((v): v is string => v !== null);
+    return `${n} ${n === 1 ? "exclusión" : "exclusiones"} (${unirY(quienes)}) sin minuto apuntado: no se puede saber qué costaron`;
+  }
   if (equipos) {
     // Con nombres: "4 exclusiones de Coras y 2 de Bidasoa; con uno menos perdimos 2-7".
     const ex = (n: number) => `${n} ${n === 1 ? "exclusión" : "exclusiones"}`;

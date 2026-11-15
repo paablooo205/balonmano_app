@@ -1,6 +1,8 @@
 import { ChevronRight } from "lucide-react";
 import type { FilaImpacto } from "@/lib/analitica/fichaDetalle";
 import { conSigno, deCadaDiez, redondear, detalleDesenlace, lineaAccion, type TonoComparacion } from "@/lib/analitica/textos";
+import { mmss, type TiempoJugado } from "@/lib/analitica/tiempo";
+import type { Metrica } from "@/lib/analitica/tipos";
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION } from "./estilo";
 import { useEquipos } from "./equipos";
@@ -42,7 +44,18 @@ function lineas(f: FilaImpacto): Linea[] {
   return out;
 }
 
-function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: JugadoresRow | undefined; onSeleccionar: (j: JugadoresRow) => void }) {
+function Tarjeta({
+  f,
+  jugador,
+  tiempo,
+  onSeleccionar,
+}: {
+  f: FilaImpacto;
+  jugador: JugadoresRow | undefined;
+  /** "47:32" jugados (null si no hay registro de cambios o no jugó). */
+  tiempo: string | null;
+  onSeleccionar: (j: JugadoresRow) => void;
+}) {
   const p = f.portero;
   const { t } = useEquipos();
   const ls = lineas(f).map((l) => ({ ...l, texto: t(l.texto) }));
@@ -51,7 +64,10 @@ function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: Jugad
     <>
       <div className="flex items-center gap-2">
         <span className="stat-number w-6 shrink-0 text-right text-[18px] text-[var(--color-text-muted)]">{jugador?.dorsal ?? "–"}</span>
-        <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--color-ink)]">{nombre}</span>
+        <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--color-ink)]">
+          {nombre}
+          {tiempo && <span className="ml-1.5 whitespace-nowrap text-[12px] font-semibold text-[var(--color-text-muted)]">{tiempo}</span>}
+        </span>
         <span className="shrink-0 text-right text-[11px] font-semibold leading-none text-[var(--color-text-muted)]">
           saldo{" "}
           <span className="stat-number text-[18px]" style={{ color: redondear(f.impacto) === 0 ? "var(--color-text-muted)" : COLOR_TONO[f.impacto > 0 ? "bueno" : "malo"] }}>
@@ -134,10 +150,12 @@ function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: Jugad
  * sus pérdidas y qué dieron sus robos, +/− en pista). Tocar abre su ficha. */
 export function SeccionJugadores({
   filas,
+  tiempos,
   jugadores,
   onSeleccionar,
 }: {
   filas: FilaImpacto[];
+  tiempos: Metrica<Map<string, TiempoJugado>>;
   jugadores: JugadoresRow[];
   onSeleccionar: (j: JugadoresRow) => void;
 }) {
@@ -156,7 +174,13 @@ export function SeccionJugadores({
         </p>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {visibles.map((f) => (
-            <Tarjeta key={f.jugadorId} f={f} jugador={nombres.jugador(f.jugadorId)} onSeleccionar={onSeleccionar} />
+            <Tarjeta
+              key={f.jugadorId}
+              f={f}
+              jugador={nombres.jugador(f.jugadorId)}
+              tiempo={tiempos.disponible && tiempos.valor.has(f.jugadorId) ? mmss(tiempos.valor.get(f.jugadorId)!.totalSeg) : null}
+              onSeleccionar={onSeleccionar}
+            />
           ))}
         </div>
       </div>

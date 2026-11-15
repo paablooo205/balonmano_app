@@ -24,9 +24,11 @@ import {
 import { dividirPorParte, generarInsights } from "@/lib/insights";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 
-/** Secciones de analítica de la ficha: solo en local (`npm run dev`); en el
- * build de producción `import.meta.env.DEV` es false y el import desaparece. */
-const AnalisisFicha = import.meta.env.DEV ? lazy(() => import("@/components/partido/ficha/AnalisisFicha")) : null;
+/** La ficha nueva (analítica contada de arriba abajo) para el cuerpo técnico,
+ * en un trozo aparte que solo se descarga al abrir una ficha con sesión. La
+ * ficha compartida (`soloLectura`, enlace público) no la carga: mantiene
+ * exactamente la ficha de siempre. */
+const AnalisisFicha = lazy(() => import("@/components/partido/ficha/AnalisisFicha"));
 
 export function FichaTecnica({
   partido,
@@ -47,7 +49,7 @@ export function FichaTecnica({
   soloLectura?: boolean;
 }) {
   /** Secciones nuevas (solo en local y fuera de la vista compartida). */
-  const nuevo = AnalisisFicha !== null && !soloLectura;
+  const nuevo = !soloLectura;
   const [jugadorPanel, setJugadorPanel] = useState<JugadoresRow | null>(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
@@ -165,16 +167,16 @@ export function FichaTecnica({
           <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
         </Button>
       </div>
-      {nuevo && AnalisisFicha && (
+      {nuevo && (
         <Suspense fallback={null}>
-          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} onSeleccionarJugador={setJugadorPanel} />
+          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} />
         </Suspense>
       )}
-      {/* En local, "¿Dónde tiramos y dónde nos tiraron?" ya cuenta lo de las zonas. */}
+      {/* En la ficha nueva, "¿Dónde tiramos y dónde nos tiraron?" ya cuenta lo de las zonas. */}
       {!nuevo && <InsightsCard insights={insights} />}
       {!nuevo && <LineaMarcador eventos={eventos} />}
 
-      {/* En local, las secciones nuevas sustituyen a estos gráficos (en producción siguen igual). */}
+      {/* La ficha nueva sustituye a estos gráficos; la compartida (solo lectura) los mantiene. */}
       {!nuevo && (
         <>
           <div>
@@ -288,7 +290,7 @@ export function FichaTecnica({
         </>
       )}
 
-      {/* En local, "Cómo fue el marcador" y "Sanciones" (en AnalisisFicha) sustituyen a estos dos. */}
+      {/* En la ficha nueva, "¿Cómo fue el partido?" y las sanciones sustituyen a estos dos. */}
       {!nuevo && <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />}
 
       {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (

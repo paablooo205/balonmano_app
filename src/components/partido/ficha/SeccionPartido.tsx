@@ -139,6 +139,8 @@ export function SeccionPartido({
           </>
         )}
 
+        {/* Sin el segundo de cada acción no hay lista ni sequías: basta con el motivo de arriba. */}
+        {m.disponible && (
         <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--color-border)] pt-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
           <div className="flex min-w-0 flex-col gap-2">
             <h3 className={SUBTITULO}>{TITULO_LISTA[modo]}</h3>
@@ -182,6 +184,7 @@ export function SeccionPartido({
           </div>
           <ListasDesarrollo desarrollo={desarrollo} soloSequias />
         </div>
+        )}
       </div>
     </section>
   );

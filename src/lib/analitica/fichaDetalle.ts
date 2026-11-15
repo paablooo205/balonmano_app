@@ -50,7 +50,7 @@ export type PorteriasFicha = {
   porteros: FilaPortero[];
 };
 
-const aPuertaJuego = (e: EventosRow) =>
+export const aPuertaJuego = (e: EventosRow) =>
   e.tipo === "tiro" && !e.es_penalti && e.zona != null && e.zona >= 1 && e.zona <= 9 && (e.resultado === "gol" || e.resultado === "parado");
 
 function valorar(k: number, n: number, normal: number): { tono: TonoComparacion; certeza: Certeza | null } {
@@ -60,7 +60,7 @@ function valorar(k: number, n: number, normal: number): { tono: TonoComparacion;
 }
 
 /** Mapa 3×3: `acierto` decide qué cuenta como acierto y `normalDe` lo normal de la zona. */
-function mapa(tiros: EventosRow[], acierto: (e: EventosRow) => boolean, normalDe: (zona: number) => number): MapaPorteria {
+export function mapa(tiros: EventosRow[], acierto: (e: EventosRow) => boolean, normalDe: (zona: number) => number): MapaPorteria {
   const celdas: CeldaZona[] = [];
   for (let z = 1; z <= 9; z++) {
     const en = tiros.filter((e) => e.zona === z);
