@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Download } from "lucide-react";
 import { AnilloDonut } from "@/components/partido/AnilloDonut";
 import { BarrasJugador } from "@/components/partido/BarrasJugador";
@@ -23,6 +23,10 @@ import {
 } from "@/lib/partidoStats";
 import { dividirPorParte, generarInsights } from "@/lib/insights";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
+
+/** Secciones de analítica de la ficha: solo en local (`npm run dev`); en el
+ * build de producción `import.meta.env.DEV` es false y el import desaparece. */
+const AnalisisFicha = import.meta.env.DEV ? lazy(() => import("@/components/partido/ficha/AnalisisFicha")) : null;
 
 export function FichaTecnica({
   partido,
@@ -159,6 +163,11 @@ export function FichaTecnica({
           <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
         </Button>
       </div>
+      {AnalisisFicha && !soloLectura && (
+        <Suspense fallback={null}>
+          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} />
+        </Suspense>
+      )}
       <InsightsCard insights={insights} />
       <LineaMarcador eventos={eventos} />
 
