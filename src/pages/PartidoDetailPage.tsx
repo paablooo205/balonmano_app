@@ -5,11 +5,12 @@ import { supabase } from "@/lib/supabaseClient";
 import { useEquipo } from "@/hooks/useEquipo";
 import { ContadoresEnVivo } from "@/components/partido/ContadoresEnVivo";
 import { FichaTecnica } from "@/components/partido/FichaTecnica";
+import type { EstadoEventos } from "@/components/partido/ficha/modoFicha";
 import { PartidoModal } from "@/components/calendario/PartidoModal";
 import { AsistenciaChecklist } from "@/components/equipo/AsistenciaChecklist";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { aplicarPendientes, guardarCache, leerCache, obtenerCola, onQueueChange } from "@/lib/offline/queue";
-import { cargarEventosEquipo } from "@/lib/eventos";
+import { cargarEventosEquipoConEstado } from "@/lib/eventos";
 import { partidoFinalizado } from "@/lib/partidoStats";
 import { Button } from "@/components/ui/button";
 import type { AsistenciaRow, EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
@@ -23,6 +24,8 @@ export function PartidoDetailPage() {
   const [partido, setPartido] = useState<PartidosRow | null>(null);
   const [jugadores, setJugadores] = useState<JugadoresRow[]>([]);
   const [eventos, setEventos] = useState<EventosRow[]>([]);
+  /** Hasta que llegan los eventos, la ficha no puede saber si el partido tiene acciones. */
+  const [estadoEventos, setEstadoEventos] = useState<EstadoEventos>("cargando");
   const [asistenciaPartido, setAsistenciaPartido] = useState<AsistenciaRow[]>([]);
   const [asistenciaPartidoCargada, setAsistenciaPartidoCargada] = useState(false);
   const [cargando, setCargando] = useState(true);
@@ -105,7 +108,20 @@ export function PartidoDetailPage() {
   }, [equipoId]);
 
   useEffect(() => {
-    cargarEventosEquipo(equipoId).then((todos) => setEventos(todos.filter((e) => e.partido_id === partidoId)));
+    let cancelado = false;
+    setEstadoEventos("cargando");
+    cargarEventosEquipoConEstado(equipoId)
+      .then(({ eventos: todos, cargados }) => {
+        if (cancelado) return;
+        setEventos(todos.filter((e) => e.partido_id === partidoId));
+        setEstadoEventos(cargados ? "cargados" : "error");
+      })
+      .catch(() => {
+        if (!cancelado) setEstadoEventos("error");
+      });
+    return () => {
+      cancelado = true;
+    };
   }, [equipoId, partidoId]);
 
   if (cargando) {
@@ -190,6 +206,7 @@ export function PartidoDetailPage() {
           partido={partido}
           jugadores={jugadores}
           eventos={eventos}
+          estadoEventos={estadoEventos}
           nombreEquipo={equipo?.nombre ?? "Equipo"}
           cuerpoTecnico={cuerpoTecnico}
           onActualizado={setPartido}

@@ -13,6 +13,11 @@ describe("qué ficha se pinta", () => {
     expect(modoFicha(true, 0)).toBe("antigua");
     expect(modoFicha(false, 40)).toBe("nueva");
     expect(modoFicha(false, 0)).toBe("sin-acciones");
+    // Enlace directo: los eventos llegan después; hasta entonces no hay aviso falso.
+    expect(modoFicha(false, 0, "cargando")).toBe("cargando");
+    expect(modoFicha(false, 0, "error")).toBe("error");
+    expect(modoFicha(false, 0, "cargados")).toBe("sin-acciones");
+    expect(modoFicha(false, 12, "cargando")).toBe("nueva");
     expect(renderToStaticMarkup(<AvisoSinAcciones />)).toContain(
       "Sin acciones registradas en este partido: la ficha de análisis necesita el registro en vivo",
     );

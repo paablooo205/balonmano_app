@@ -20,7 +20,7 @@ import {
   resultadoPartido,
   esTiroRivalAPuerta,
 } from "@/lib/partidoStats";
-import { agruparPorPartido, cargarEventosEquipo } from "@/lib/eventos";
+import { agruparPorPartido, cargarEventosEquipoConEstado } from "@/lib/eventos";
 import type { EventosRow, JugadoresRow, PartidosRow, RivalesRow } from "@/types/database";
 
 export function RivalDetailPage() {
@@ -32,6 +32,7 @@ export function RivalDetailPage() {
   const [partidos, setPartidos] = useState<PartidosRow[]>([]);
   const [jugadores, setJugadores] = useState<JugadoresRow[]>([]);
   const [eventos, setEventos] = useState<EventosRow[]>([]);
+  const [eventosCargados, setEventosCargados] = useState(false);
   const [cargando, setCargando] = useState(true);
 
   async function cargar() {
@@ -41,12 +42,13 @@ export function RivalDetailPage() {
       supabase.from("rivales").select("*").eq("id", rivalId).maybeSingle(),
       supabase.from("partidos").select("*").eq("equipo_id", equipoId),
       supabase.from("jugadores").select("*").eq("equipo_id", equipoId),
-      cargarEventosEquipo(equipoId),
+      cargarEventosEquipoConEstado(equipoId).catch(() => ({ eventos: [] as EventosRow[], cargados: false })),
     ]);
     setRival(r.data ?? null);
     setPartidos(p.data ?? []);
     setJugadores(j.data ?? []);
-    setEventos(ev);
+    setEventos(ev.eventos);
+    setEventosCargados(ev.cargados);
     setCargando(false);
   }
 
@@ -364,6 +366,7 @@ export function RivalDetailPage() {
             partido={partidoSeleccionado}
             jugadores={jugadores}
             eventos={eventosPartidoSeleccionado}
+            estadoEventos={eventosCargados ? "cargados" : "error"}
             nombreEquipo={equipo?.nombre ?? "Equipo"}
             onActualizado={(actualizado) =>
               setPartidos((prev) => prev.map((p) => (p.id === actualizado.id ? actualizado : p)))

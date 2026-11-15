@@ -24,7 +24,7 @@ import {
 import { dividirPorParte, generarInsights } from "@/lib/insights";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 import { AvisoSinAcciones } from "@/components/partido/ficha/AvisoSinAcciones";
-import { modoFicha } from "@/components/partido/ficha/modoFicha";
+import { ERROR_ACCIONES, modoFicha, type EstadoEventos } from "@/components/partido/ficha/modoFicha";
 
 /** La ficha nueva (analítica contada de arriba abajo) para el cuerpo técnico
  * con sesión, en un trozo aparte que solo se descarga cuando se pinta. La
@@ -41,6 +41,7 @@ export function FichaTecnica({
   cuerpoTecnico,
   onActualizado,
   soloLectura = false,
+  estadoEventos = "cargados",
 }: {
   partido: PartidosRow;
   jugadores: JugadoresRow[];
@@ -50,9 +51,11 @@ export function FichaTecnica({
   cuerpoTecnico?: string[] | null;
   onActualizado?: (partido: PartidosRow) => void;
   soloLectura?: boolean;
+  /** Si los eventos ya llegaron (enlace directo: llegan después del partido). */
+  estadoEventos?: EstadoEventos;
 }) {
   /** Ficha nueva para el cuerpo técnico con sesión; la compartida y los partidos sin acciones, la de siempre. */
-  const modo = modoFicha(soloLectura, eventos.length);
+  const modo = modoFicha(soloLectura, eventos.length, estadoEventos);
   const [jugadorPanel, setJugadorPanel] = useState<JugadoresRow | null>(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
@@ -137,13 +140,23 @@ export function FichaTecnica({
           <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
         </Button>
       </div>
+      {modo === "cargando" && (
+        <div aria-busy="true" className="card-surface min-h-[160px] p-4 text-[13px] text-[var(--color-text-muted)]">
+          Cargando las acciones del partido…
+        </div>
+      )}
+      {modo === "error" && (
+        <p role="alert" className="card-surface p-4 text-[14px] font-semibold leading-snug text-[var(--color-ink)]">
+          {ERROR_ACCIONES}.
+        </p>
+      )}
       {modo === "sin-acciones" && <AvisoSinAcciones />}
       {modo === "nueva" && (
         <Suspense fallback={null}>
           <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} />
         </Suspense>
       )}
-      {modo !== "nueva" && <FichaAntigua partido={partido} jugadores={jugadores} eventos={eventos} cuerpoTecnico={cuerpoTecnico} onSeleccionar={setJugadorPanel} />}
+      {(modo === "antigua" || modo === "sin-acciones") && <FichaAntigua partido={partido} jugadores={jugadores} eventos={eventos} cuerpoTecnico={cuerpoTecnico} onSeleccionar={setJugadorPanel} />}
 
       {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (
         <div className="card-surface flex flex-col gap-3 p-4">
