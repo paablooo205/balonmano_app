@@ -109,6 +109,8 @@ describe("portero o jugador de campo", () => {
     const f = analizarFicha(p, evs, { partidos: [p], eventosPorPartido: new Map([["p1", evs]]) });
     expect(f.jugadores.find((x) => x.jugadorId === "jon")!.portero).toBeNull();
     expect(f.jugadores.find((x) => x.jugadorId === "mikel")!.portero).not.toBeNull();
+    // Tampoco cuenta como portero en Porterías (ni en las claves que salen de ahí).
+    expect(f.porterias.porteros.map((p) => p.porteroId)).toEqual(["mikel"]);
   });
 });
 
@@ -167,5 +169,20 @@ describe("reparto del saldo en goles enteros (resto mayor)", () => {
     expect(a.tiro.tiros).toBe(0);
     expect(a.saldo.find((x) => x.clave === "tiro")!.goles).toBe(0);
     expect(a.saldo.reduce((s, x) => s + x.goles, 0)).toBe(redondear(a.fila.impacto));
+  });
+});
+
+describe("historial suficiente para hablar de 'lo suyo'", () => {
+  it("con menos de 5 tiros de ese tipo en otros partidos, su listón se encoge igual pero no se llama 'lo normal en su caso'", () => {
+    const ant = partidoFixture({ id: "a", fecha: "2026-11-01" });
+    const hoy = partidoFixture({ id: "h", fecha: "2026-11-10" });
+    const previos = [0, 1, 2].map((i) => tiro("propio", "gol", { segundo: 100 + i * 100, jugador_id: "iker", origen: "pivote", partido_id: "a" }));
+    const evs = [tiro("propio", "parado", { segundo: 100, jugador_id: "iker", origen: "pivote", partido_id: "h" })];
+    const ctx = { partidos: [ant, hoy], eventosPorPartido: new Map([["a", previos], ["h", evs]]) };
+    const f = analizarFicha(hoy, evs, ctx);
+    const fila = f.jugadores.find((x) => x.jugadorId === "iker")!;
+    expect(fila.conHistorial).toBe(false);
+    expect(fila.esperadoPorVia.pivote).toMatchObject({ conHistorial: false });
+    expect(fila.esperadoPorVia.pivote!.normal).toBeGreaterThan(f.modelos.xg.pivote);
   });
 });

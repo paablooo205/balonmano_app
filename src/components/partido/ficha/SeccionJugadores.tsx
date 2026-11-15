@@ -111,7 +111,7 @@ function Tarjeta({
                     ? f.conHistorial
                       ? "como suele"
                       : "como suele el equipo"
-                    : `${f.conHistorial ? "suele" : "el equipo suele"} ${deCadaDiez(f.normalAcierto)} de cada 10`}
+                    : `${f.conHistorial ? "suele marcar" : "el equipo suele marcar"} ${deCadaDiez(f.normalAcierto)} de cada 10`}
                 </ChipTono>
                 {f.certeza && <ChipCerteza certeza={f.certeza} />}
               </>

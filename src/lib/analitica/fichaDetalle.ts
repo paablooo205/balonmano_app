@@ -4,7 +4,7 @@ import type { EventosRow } from "@/types/database";
 import { certeza, type Certeza } from "./claves";
 import type { AnalisisConsecuencias, ResumenAccion } from "./consecuencias";
 import { exclusionesDeJugador } from "./consecuencias";
-import { K_PRIOR, MIN_TIROS_ZONA, XG_REFERENCIA } from "./constantes";
+import { K_PRIOR, MIN_TIROS_HISTORIAL_VIA, MIN_TIROS_ZONA, XG_REFERENCIA } from "./constantes";
 import type { AnalisisPartido } from "./index";
 import { comparacion, deCadaDiez, type TonoComparacion } from "./textos";
 import type { Metrica } from "./tipos";
@@ -116,7 +116,7 @@ export function porteriasFicha(eventos: EventosRow[], a: AnalisisPartido, evento
           sieteParados: siete.filter((e) => e.resultado === "parado").length,
         };
       })
-      .filter((p) => p.tirosAPuerta + p.sieteRecibidos > 0)
+      .filter((p) => p.tirosAPuerta + p.sieteRecibidos > 0 && (p.porteroId == null || esPorteroPorEventos(eventos, p.porteroId)))
       .sort((x, y) => y.tirosAPuerta - x.tirosAPuerta),
   };
 }
@@ -134,7 +134,7 @@ export type FilaImpacto = {
   tiros: number;
   /** Lo que suele marcar con ESTOS tiros (media de lo esperado de cada uno; null sin tiros). */
   normalAcierto: number | null;
-  /** ¿Tiene tiros en otros partidos? Si no, su listón es el del equipo. */
+  /** ¿Tiene historial (MIN_TIROS_HISTORIAL_VIA tiros) en los tipos de tiro de hoy? Si no, se habla del equipo. */
   conHistorial: boolean;
   /** Lo esperado por tipo de tiro (el mismo listón que el saldo). */
   esperadoPorVia: Partial<Record<TipoLanzamiento, EsperadoTiro>>;
@@ -203,7 +203,10 @@ export function impactoJugadores(
       const ya = esperadoPorVia[via];
       if (ya) return ya;
       const suyos = otros.filter((e) => tipoLanzamiento(e) === via);
-      const r = { normal: estimarTasa(suyos.filter((e) => e.resultado === "gol").length, suyos.length, xg[via], K_PRIOR), conHistorial: suyos.length > 0 };
+      const r = {
+        normal: estimarTasa(suyos.filter((e) => e.resultado === "gol").length, suyos.length, xg[via], K_PRIOR),
+        conHistorial: suyos.length >= MIN_TIROS_HISTORIAL_VIA,
+      };
       esperadoPorVia[via] = r;
       return r;
     };
@@ -230,7 +233,8 @@ export function impactoJugadores(
       goles,
       tiros: tiros.length,
       normalAcierto,
-      conHistorial: otros.length > 0,
+      // "Lo suyo" solo si tiene historial en todos los tipos de tiro de hoy.
+      conHistorial: tiros.length > 0 && tiros.every((e) => esperado(tipoLanzamiento(e)).conHistorial),
       esperadoPorVia,
       saldo,
       ...v,

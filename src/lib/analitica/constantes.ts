@@ -146,6 +146,10 @@ export const REFERENCIA_CONSECUENCIAS = {
   sieteCometido: 0.75,
   sieteProvocado: 0.75,
 } as const;
+/** Tiros de un tipo en otros partidos para llamar "lo suyo" a su listón en
+ * ese tipo (con menos, el listón se encoge igual hacia el equipo, pero no se
+ * presenta como "lo normal en su caso"). */
+export const MIN_TIROS_HISTORIAL_VIA = 5;
 /** Tiros a puerta mínimos en una zona para colorearla frente a lo normal. */
 export const MIN_TIROS_ZONA = 2;
 /** "Racha de pérdidas" en el resumen del marcador: al menos estas pérdidas que
