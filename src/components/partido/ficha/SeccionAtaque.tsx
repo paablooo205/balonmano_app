@@ -13,6 +13,8 @@ function Pista({ valor, normal, tono, etiqueta }: { valor: number; normal: numbe
   const hi = Math.max(valor, normal);
   return (
     <div className="relative h-5 w-full" role="img" aria-label={etiqueta} title={etiqueta}>
+      {/* Margen de medio punto a cada lado: un 10 de 10 no se sale de la tarjeta. */}
+      <div className="absolute inset-y-0 left-[9px] right-[9px]">
       <div className="absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full bg-[var(--color-border)]" />
       {[0.5].map((m) => (
         <div key={m} className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-[#c9c5bd]" style={{ left: pct(m) }} />
@@ -29,6 +31,7 @@ function Pista({ valor, normal, tono, etiqueta }: { valor: number; normal: numbe
         className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white"
         style={{ left: pct(valor), backgroundColor: tono === "igual" ? "var(--color-ink)" : COLOR_TONO[tono] }}
       />
+      </div>
     </div>
   );
 }
@@ -58,20 +61,10 @@ function FilaAcierto({ fila }: { fila: FilaVia }) {
 
 function Leyenda() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-text-muted)]">
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden className="h-3 w-3 rounded-full bg-[var(--color-ink)]" />
-        Este partido
-      </span>
-      <span className="flex items-center gap-1.5">
-        <span aria-hidden className="h-3 w-3 rounded-full border-2 border-[var(--color-text-muted)] bg-white" />
-        Lo normal en la temporada
-      </span>
-      <span className="basis-full">
-        <b className="font-bold text-[var(--color-ink)]">Claro</b>: la diferencia se sostiene · <b className="font-bold text-[var(--color-ink)]">A vigilar</b>: puede ser
-        casualidad
-      </span>
-    </div>
+    <p className="text-[12px] leading-snug text-[var(--color-text-muted)]">
+      En cada barra, el punto relleno es este partido y el aro, lo normal de la temporada. Claro: la diferencia se sostiene; a vigilar: puede ser
+      casualidad.
+    </p>
   );
 }
 

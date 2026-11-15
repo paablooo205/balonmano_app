@@ -328,6 +328,23 @@ export const ACCION = {
   fallos: { uno: "tiro fallado", varios: "tiros fallados", de: "suyo", femenino: false },
 } as const;
 
+const QUE_ACABA: Record<keyof typeof ACCION, { ninguno: string; plural: string }> = {
+  perdidas: { ninguno: "casi ninguna pérdida acaba en gol suyo", plural: "pérdidas acaban en gol suyo" },
+  robos: { ninguno: "casi ningún robo acaba en gol nuestro", plural: "robos acaban en gol nuestro" },
+  paradas: { ninguno: "casi ninguna parada acaba en gol nuestro", plural: "paradas acaban en gol nuestro" },
+  fallos: { ninguno: "casi ningún tiro fallado acaba en contra suya", plural: "tiros fallados acaban en contra suya" },
+};
+
+/** La comparación con lo normal en una frase: "Peor que de costumbre:
+ * normalmente casi ningún tiro fallado acaba en contra suya". */
+export function fraseNormal(tipo: keyof typeof ACCION, normal: number, tono: TonoComparacion): string {
+  const d = deCadaDiez(normal);
+  const q = QUE_ACABA[tipo];
+  const lo = d === 0 ? q.ninguno : `${d} de cada 10 ${q.plural}`;
+  const veredicto = tono === "bueno" ? "Mejor que de costumbre" : tono === "malo" ? "Peor que de costumbre" : "Como de costumbre";
+  return `${veredicto}: normalmente ${lo}`;
+}
+
 /** "3 pérdidas" + "2 acabaron en gol suyo, 1 a la contra". */
 export function lineaAccion(tipo: keyof typeof ACCION, r: ResumenDesenlaces): { cuantas: string; detalle: string } {
   const a = ACCION[tipo];

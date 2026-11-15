@@ -44,3 +44,11 @@ describe("textos de qué supuso cada acción", () => {
     );
   });
 });
+
+describe("comparación con lo normal en una frase", () => {
+  it("sin chip críptico", async () => {
+    const { fraseNormal } = await import("./textos");
+    expect(fraseNormal("fallos", 0.02, "malo")).toBe("Peor que de costumbre: normalmente casi ningún tiro fallado acaba en contra suya");
+    expect(fraseNormal("perdidas", 0.6, "bueno")).toBe("Mejor que de costumbre: normalmente 6 de cada 10 pérdidas acaban en gol suyo");
+  });
+});

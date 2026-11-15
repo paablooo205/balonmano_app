@@ -141,24 +141,6 @@ function Siete({ s, tipo }: { s: ResumenSiete | null; tipo: "propio" | "rival" }
   );
 }
 
-function Leyenda() {
-  const m = (bg: string, texto: string) => (
-    <span className="flex items-center gap-1.5">
-      <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-[3px] border border-[var(--color-border)]" style={{ backgroundColor: bg }} />
-      {texto}
-    </span>
-  );
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-text-muted)]">
-      {m("color-mix(in srgb, var(--color-success) 30%, white)", "Mejor que lo normal en esa zona")}
-      {m("color-mix(in srgb, var(--color-accent) 28%, white)", "Peor")}
-      {m("color-mix(in srgb, var(--color-success) 13%, white)", "Suave: a vigilar")}
-      {m("white", "Como siempre o un solo tiro")}
-      <span className="basis-full">Cada zona compara este partido con lo que suele entrar (o pararse) en esa misma zona. Juego abierto, sin 7 metros.</span>
-    </div>
-  );
-}
-
 /** "Porterías": nuestros tiros y nuestra portería por zona, frente a lo
  * normal de cada zona; porteros con goles parados de más. */
 export function SeccionPorterias({ porterias, jugadores }: { porterias: PorteriasFicha; jugadores: JugadoresRow[] }) {
@@ -173,6 +155,9 @@ export function SeccionPorterias({ porterias, jugadores }: { porterias: Porteria
         <p className={TITULAR}>
           <SinCortarMarcadores texto={titularPorterias(porterias, (id) => nombres.nombre(id))} />
         </p>
+        <p className="-mt-2 text-[13px] leading-snug text-[var(--color-text-muted)]">
+          Cada zona compara este partido con lo que suele entrar (o pararse) en esa misma zona: en verde nos fue mejor que lo normal, en rojo peor; cuanto más intenso, más claro que no es casualidad. Juego abierto; los 7 metros, aparte.
+        </p>
         <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-3">
             <Porteria titulo="Nuestros tiros · dónde entra" mapa={nuestrosTiros} tipo="goles" />
@@ -183,7 +168,6 @@ export function SeccionPorterias({ porterias, jugadores }: { porterias: Porteria
             <Siete s={porterias.sieteRival} tipo="rival" />
           </div>
         </div>
-        <Leyenda />
 
         {porteros.some((p) => p.porteroId && p.tirosAPuerta + p.sieteRecibidos > 0) && (
           <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-4">

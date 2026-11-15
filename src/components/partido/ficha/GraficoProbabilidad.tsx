@@ -3,7 +3,7 @@ import type { IntervaloExclusion } from "@/lib/analitica/numericas";
 import type { PuntoSerie, ResultadoProbabilidad } from "@/lib/analitica/probabilidad";
 import { estadoProbabilidad, porcentaje, queMomento, textoSaltoMomento } from "@/lib/analitica/textos";
 import type { Equipo } from "@/lib/analitica/tipos";
-import { COLOR_TONO, MUESTRA_EXCL_PROPIA, MUESTRA_EXCL_RIVAL, RELLENO_EXCL_PROPIA, RELLENO_EXCL_RIVAL } from "./estilo";
+import { COLOR_TONO, RELLENO_EXCL_PROPIA, RELLENO_EXCL_RIVAL } from "./estilo";
 
 /** Márgenes del área de trazado, en píxeles reales (el SVG no se escala). */
 const M_IZQ = 4;
@@ -33,28 +33,6 @@ function useTamano<T extends HTMLElement>() {
     return () => ro.disconnect();
   }, []);
   return [ref, tamano] as const;
-}
-
-function Leyenda() {
-  const muestra = "h-3 w-3 shrink-0 rounded-[3px]";
-  return (
-    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[var(--color-text-muted)]">
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden className={muestra} style={{ backgroundColor: MUESTRA_EXCL_PROPIA }} />
-        Exclusión nuestra
-      </li>
-      <li className="flex items-center gap-1.5">
-        <span aria-hidden className={muestra} style={{ backgroundColor: MUESTRA_EXCL_RIVAL }} />
-        Exclusión suya
-      </li>
-      <li className="flex items-center gap-1.5">
-        <b className="font-bold text-[var(--color-ink)]">TM</b> nuestro
-      </li>
-      <li className="flex items-center gap-1.5">
-        <b className="font-bold text-[var(--color-text-faint)]">TM</b> suyo
-      </li>
-    </ul>
-  );
 }
 
 /** Probabilidad de ganar minuto a minuto de todo el partido, con exclusiones
@@ -90,7 +68,9 @@ export function GraficoProbabilidad({
             </span>
           </p>
         )}
-        <Leyenda />
+        <p className="text-[12px] leading-snug text-[var(--color-text-muted)]">
+          Franjas rojas: 2 minutos con uno menos; ámbar: con uno más. TM: tiempo muerto (en negro, nuestro; en gris, suyo).
+        </p>
       </figcaption>
       <div ref={cajaRef} className="relative h-[190px] w-full md:h-[240px]">
         {tamano && tamano.w > 60 && tamano.h > M_SUP + M_INF + 30 && (

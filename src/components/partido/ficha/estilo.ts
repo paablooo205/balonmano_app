@@ -20,8 +20,6 @@ export const FONDO_TONO: Record<TonoComparacion, string> = {
 /** Sombreado de exclusiones en el gráfico: nuestras en rojo, suyas en ámbar. */
 export const RELLENO_EXCL_PROPIA = "rgba(225, 18, 37, 0.11)";
 export const RELLENO_EXCL_RIVAL = "rgba(213, 146, 0, 0.17)";
-export const MUESTRA_EXCL_PROPIA = "rgba(225, 18, 37, 0.35)";
-export const MUESTRA_EXCL_RIVAL = "rgba(213, 146, 0, 0.5)";
 
 /** Etiqueta de sección de la ficha (mismo estilo que el resto de bloques). */
 export const ETIQUETA_SECCION = "mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]";
