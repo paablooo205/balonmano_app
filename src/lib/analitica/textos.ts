@@ -431,3 +431,68 @@ export function titularPorterias(
   if (zona) return capitalizar(zona);
   return "Las porterías, dentro de lo normal";
 }
+
+/* ── Ficha técnica: cómo fue el marcador y sanciones ───────────────────── */
+
+/** Minutos enteros de tres tramos que suman exactamente `totalMin`. */
+function repartirMinutos(segs: number[], totalMin: number): number[] {
+  const mins = segs.map((s) => Math.round(s / 60));
+  const sobra = totalMin - mins.reduce((a, b) => a + b, 0);
+  if (sobra !== 0) {
+    const i = segs.indexOf(Math.max(...segs));
+    mins[i] += sobra;
+  }
+  return mins;
+}
+
+const unirY = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+
+/** "Fuimos por delante 38 minutos, por detrás 14 y empatados 8; nunca
+ * perdimos de más de 3". La segunda parte mira lo que pudo torcer el resultado. */
+export function titularMarcador(r: {
+  delante: number;
+  detras: number;
+  empate: number;
+  duracionSeg: number;
+  maxVentaja: { dif: number };
+  maxDesventaja: { dif: number };
+  final: { favor: number; contra: number };
+}): string {
+  const [d, t, e] = repartirMinutos([r.delante, r.detras, r.empate], Math.round(r.duracionSeg / 60));
+  const tramos = [
+    d > 0 ? `por delante ${d} ${d === 1 ? "minuto" : "minutos"}` : null,
+    t > 0 ? `por detrás ${t}` : null,
+    e > 0 ? `empatados ${e}` : null,
+  ].filter((x): x is string => x !== null);
+  // Si el primer tramo no es "por delante", lleva él la palabra "minutos".
+  if (d === 0 && tramos.length > 0) tramos[0] = tramos[0].replace(/(\d+)$/, (n) => `${n} ${n === "1" ? "minuto" : "minutos"}`);
+  const primera = `Fuimos ${unirY(tramos)}`;
+  const ventaja = r.maxVentaja.dif;
+  const desventaja = -r.maxDesventaja.dif;
+  let segunda: string;
+  if (r.final.favor > r.final.contra) segunda = desventaja === 0 ? "nunca fuimos por detrás" : `nunca perdimos de más de ${desventaja}`;
+  else if (r.final.favor < r.final.contra) segunda = ventaja === 0 ? "nunca fuimos por delante" : `nunca ganamos de más de ${ventaja}`;
+  else segunda = `llegamos a ganar de ${ventaja} y a perder de ${desventaja}`;
+  if (ventaja === 0 && desventaja === 0) return "Empate de principio a fin: nadie se escapó";
+  return `${primera}; ${segunda}`;
+}
+
+const verboParcial = (favor: number, contra: number) => (favor > contra ? "ganamos" : favor < contra ? "perdimos" : "empatamos");
+
+/** "3 exclusiones nuestras y 2 suyas; con uno menos perdimos 2-5". */
+export function titularSanciones(r: {
+  propias: { exclusiones: number; favor: number; contra: number };
+  rivales: { exclusiones: number; favor: number; contra: number };
+  sanciones: unknown[];
+}): string {
+  const { propias: p, rivales: s } = r;
+  if (r.sanciones.length === 0) return "Partido sin sanciones";
+  const cuenta = (n: number, de: string) => `${n} ${n === 1 ? "exclusión" : "exclusiones"} ${de}${n === 1 ? "" : "s"}`;
+  const partes = [p.exclusiones > 0 ? cuenta(p.exclusiones, "nuestra") : null, s.exclusiones > 0 ? (p.exclusiones > 0 ? `${s.exclusiones} ${s.exclusiones === 1 ? "suya" : "suyas"}` : cuenta(s.exclusiones, "suya")) : null].filter(
+    (x): x is string => x !== null,
+  );
+  if (partes.length === 0) return "Sin exclusiones: solo tarjetas";
+  const titulo = capitalizar(unirY(partes));
+  if (p.exclusiones > 0) return `${titulo}; con uno menos ${verboParcial(p.favor, p.contra)} ${marcador(p.favor, p.contra)}`;
+  return `${titulo}; con uno más ${verboParcial(s.favor, s.contra)} ${marcador(s.favor, s.contra)}`;
+}

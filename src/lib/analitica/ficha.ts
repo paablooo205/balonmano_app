@@ -5,6 +5,7 @@ import { normalizarEventos } from "@/lib/partidoStats";
 import type { EventosRow, PartidosRow } from "@/types/database";
 import { certeza, type Certeza } from "./claves";
 import { analizarConsecuencias, type AnalisisConsecuencias } from "./consecuencias";
+import { resumenMarcador, resumenSanciones, type ResumenMarcador, type ResumenSanciones } from "./marcador";
 import { impactoJugadores, porteriasFicha, type FilaImpacto, type PorteriasFicha } from "./fichaDetalle";
 import { MIN_TIROS_COLOCACION } from "./constantes";
 import { analizarPartido, type ContextoTemporada } from "./index";
@@ -62,6 +63,8 @@ export type AnalisisFicha = {
   consecuencias: Metrica<AnalisisConsecuencias>;
   porterias: PorteriasFicha;
   jugadores: FilaImpacto[];
+  marcador: Metrica<ResumenMarcador>;
+  sanciones: ResumenSanciones;
 };
 
 /** Una fila de acierto frente a la temporada, con tono y certeza. */
@@ -170,6 +173,8 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
     golesContra,
     consecuencias,
     porterias,
+    marcador: resumenMarcador(partido, eventos),
+    sanciones: resumenSanciones(partido, eventos),
     jugadores: impactoJugadores(eventos, a, consecuencias, porterias.porteros, eventosOtros),
     desarrollo,
     ataque: {

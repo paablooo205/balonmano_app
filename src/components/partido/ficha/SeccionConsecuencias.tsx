@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import type { AnalisisConsecuencias, BloqueAccion, ExclusionParcial, SieteEnlazado, Valoracion } from "@/lib/analitica/consecuencias";
+import type { AnalisisConsecuencias, BloqueAccion, SieteEnlazado, Valoracion } from "@/lib/analitica/consecuencias";
 import { valorar } from "@/lib/analitica/consecuencias";
 import type { Referencia } from "@/lib/analitica/referencias";
 import type { Metrica } from "@/lib/analitica/tipos";
 import {
-  deCadaDiez, fraseNormal, lineaAccion, marcador, minutoDe, textoExclusion, textoSiete, titularConsecuencias, type TonoComparacion,
+  deCadaDiez, fraseNormal, lineaAccion, minutoDe, textoSiete, titularConsecuencias,
 } from "@/lib/analitica/textos";
 import type { JugadoresRow } from "@/types/database";
 import { BarraDesenlaces, type Segmento } from "./BarraDesenlaces";
@@ -170,62 +170,6 @@ function FilaLista({ quien, minuto, derecha }: { quien: string; minuto: string |
   );
 }
 
-/** "perderlos de 1", "ganarlos de 2", "empatarlos". */
-function normalExclusion(neto: number): string {
-  const r = Math.round(Math.abs(neto));
-  if (r === 0) return "empatarlos";
-  return `${neto > 0 ? "ganarlos" : "perderlos"} de ${r}`;
-}
-
-function Exclusiones({ lista, normales, nombres }: { lista: ExclusionParcial[]; normales: AnalisisConsecuencias["normales"]; nombres: Nombres }) {
-  const nombre = (id: string) => nombres.nombre(id);
-  const lado = (equipo: "propio" | "rival") => {
-    const xs = lista.filter((x) => x.equipo === equipo);
-    const normal = equipo === "propio" ? normales.netoExclusionPropia.valor : normales.netoExclusionRival.valor;
-    const gf = xs.reduce((s, x) => s + x.golesFavor, 0);
-    const gc = xs.reduce((s, x) => s + x.golesContra, 0);
-    const dif = gf - gc - normal * xs.length;
-    const tono: TonoComparacion = dif >= 1 ? "bueno" : dif <= -1 ? "malo" : "igual";
-    return { xs, normal, gf, gc, tono };
-  };
-  return (
-    <div className="flex min-w-0 flex-col gap-3">
-      <h3 className={SUBTITULO}>Exclusiones → parcial durante los 2 minutos</h3>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-4 md:grid-cols-2">
-        {(["propio", "rival"] as const).map((equipo) => {
-          const l = lado(equipo);
-          const titulo = equipo === "propio" ? "Con uno menos" : "Con uno más";
-          return (
-            <div key={equipo} className="flex min-w-0 flex-col gap-1.5">
-              {l.xs.length === 0 ? (
-                <SinDatos>{equipo === "propio" ? "Ninguna exclusión nuestra." : "Ninguna exclusión suya."}</SinDatos>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <span className="stat-number whitespace-nowrap text-[34px] leading-[0.9]" style={{ color: l.tono === "igual" ? "var(--color-ink)" : COLOR_TONO[l.tono] }}>
-                      {marcador(l.gf, l.gc)}
-                    </span>
-                    <span className="text-[14px] font-semibold text-[var(--color-ink)]">
-                      {titulo.toLowerCase()} en {l.xs.length} {l.xs.length === 1 ? "exclusión" : "exclusiones"}
-                    </span>
-                  </div>
-                  <p className="text-[12px] text-[var(--color-text-muted)]">Lo normal en esos 2 minutos: {normalExclusion(l.normal)}</p>
-                  <ul className="divide-y divide-[var(--color-border)]">
-                    {l.xs.map((x) => {
-                      const t = textoExclusion(x, nombre, l.normal);
-                      return <FilaLista key={`${x.segundo}-${x.cumple}`} quien={t.quien} minuto={t.minuto} derecha={<ChipTono tono={t.tono}>{t.parcial}</ChipTono>} />;
-                    })}
-                  </ul>
-                </>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 function SieteMetros({ siete, normales, nombres }: { siete: Metrica<SieteEnlazado[]>; normales: AnalisisConsecuencias["normales"]; nombres: Nombres }) {
   const nombre = (id: string) => nombres.nombre(id);
   return (
@@ -342,9 +286,6 @@ function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres 
         />
       </div>
 
-      <div className={separador}>
-        <Exclusiones lista={c.exclusiones} normales={normales} nombres={nombres} />
-      </div>
       <div className={separador}>
         <SieteMetros siete={c.siete} normales={normales} nombres={nombres} />
       </div>

@@ -171,7 +171,7 @@ export function FichaTecnica({
         </Suspense>
       )}
       <InsightsCard insights={insights} />
-      <LineaMarcador eventos={eventos} />
+      {!nuevo && <LineaMarcador eventos={eventos} />}
 
       {/* En local, las secciones nuevas sustituyen a estos gráficos (en producción siguen igual). */}
       {!nuevo && (
@@ -287,7 +287,8 @@ export function FichaTecnica({
         </>
       )}
 
-      <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />
+      {/* En local, "Cómo fue el marcador" y "Sanciones" (en AnalisisFicha) sustituyen a estos dos. */}
+      {!nuevo && <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />}
 
       {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (
         <div className="card-surface flex flex-col gap-3 p-4">

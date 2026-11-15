@@ -7,7 +7,9 @@ import { SeccionAtaque } from "./SeccionAtaque";
 import { SeccionConsecuencias } from "./SeccionConsecuencias";
 import { SeccionDesarrollo } from "./SeccionDesarrollo";
 import { SeccionJugadores } from "./SeccionJugadores";
+import { SeccionMarcador } from "./SeccionMarcador";
 import { SeccionPorterias } from "./SeccionPorterias";
+import { SeccionSanciones } from "./SeccionSanciones";
 
 /** Secciones nuevas de la ficha (desarrollo, ataque, qué supuso cada acción,
  * porterías y jugadores). Solo en desarrollo por ahora: FichaTecnica las
@@ -42,6 +44,8 @@ export default function AnalisisFicha({
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />
       <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
+      <SeccionMarcador marcador={analisis.marcador} />
+      <SeccionSanciones sanciones={analisis.sanciones} jugadores={jugadores} duracionSeg={analisis.desarrollo.duracionTotalSeg} />
     </div>
   );
 }

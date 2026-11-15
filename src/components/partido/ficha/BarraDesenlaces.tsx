@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { anchoTexto, useAncho } from "./medidas";
 
 export type Segmento = {
   clave: string;
@@ -9,39 +9,8 @@ export type Segmento = {
   tinta: string;
 };
 
-const FUENTE = "600 12px Archivo, system-ui, sans-serif";
 const RELLENO_X = 16;
 const HUECO = 2;
-
-let lienzo: CanvasRenderingContext2D | null | undefined;
-function anchoTexto(t: string): number {
-  if (lienzo === undefined) lienzo = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null;
-  if (!lienzo) return t.length * 7;
-  lienzo.font = FUENTE;
-  return Math.ceil(lienzo.measureText(t).width) + 2;
-}
-
-function useAncho<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [ancho, setAncho] = useState<number | null>(null);
-  // Se vuelve a medir el texto cuando llega la fuente (antes, mide con la de sistema).
-  const [, setFuentes] = useState(0);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let vivo = true;
-    const medir = () => setAncho(el.clientWidth);
-    medir();
-    const ro = new ResizeObserver(medir);
-    ro.observe(el);
-    document.fonts?.ready.then(() => vivo && setFuentes((n) => n + 1));
-    return () => {
-      vivo = false;
-      ro.disconnect();
-    };
-  }, []);
-  return [ref, ancho] as const;
-}
 
 /** Barra apilada de desenlaces, de mayor a menor, con la etiqueta escrita en
  * cada tramo; si un tramo no tiene sitio, su etiqueta va justo debajo,
