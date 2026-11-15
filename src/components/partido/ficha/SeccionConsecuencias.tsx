@@ -122,6 +122,7 @@ function BloqueAcciones({
   normal,
   nombres,
   nota,
+  sinNormal,
 }: {
   tipo: TipoBloque;
   titulo: string;
@@ -130,6 +131,8 @@ function BloqueAcciones({
   normal: Referencia;
   nombres: Nombres;
   nota?: string;
+  /** Por qué este partido no se compara con lo normal (en lugar de la frase de lo normal). */
+  sinNormal?: string;
 }) {
   const de = DE[tipo];
   const k = tipo === "fallos" ? b.contra : b.gol;
@@ -148,7 +151,9 @@ function BloqueAcciones({
             </span>
             <span className="min-w-0 text-[15px] font-semibold text-[var(--color-ink)]">{eq.t(FRASE[tipo](b.total))}</span>
           </div>
-          {v.n > 0 && (
+          {sinNormal ? (
+            <p className="-mt-1 text-[13px] leading-snug text-[var(--color-text-muted)]">No se compara con lo normal: {sinNormal.charAt(0).toLowerCase() + sinNormal.slice(1)}.</p>
+          ) : v.n > 0 && (
             <p className="-mt-1 text-[13px] leading-snug text-[var(--color-text-muted)]">
               {eq.t(fraseNormal(tipo, normal.valor, v.tono))}. {v.certeza && <ChipCerteza certeza={v.certeza} />}
             </p>
@@ -270,6 +275,7 @@ function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres 
         v={valoracion.perdidas}
         normal={normales.perdidas}
         nombres={nombres}
+        sinNormal={c.notas.perdidas}
       />
 
       <div className={`${separador} md:grid md:grid-cols-2 md:gap-x-8`}>
@@ -292,6 +298,7 @@ function Contenido({ c, nombres }: { c: AnalisisConsecuencias; nombres: Nombres 
           v={valoracion.fallos}
           normal={normales.fallosContra}
           nombres={nombres}
+          sinNormal={c.notas.fallos}
           nota="Un gol suyo solo cuenta si llegó en la posesión que empezó con ese fallo, sin otro ataque nuestro en medio."
         />
       </div>

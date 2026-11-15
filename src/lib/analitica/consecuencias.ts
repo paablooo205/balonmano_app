@@ -10,7 +10,7 @@ import { calidadDatos } from "./calidad";
 import { certeza, type Certeza } from "./claves";
 import { CONTRA_MAX_SEG, DURACION_EXCLUSION_SEG, REFERENCIA_CONSECUENCIAS, VENTANA_SIETE_SEG } from "./constantes";
 import type { ContextoTemporada } from "./index";
-import { esCierrePosesion } from "./posesiones";
+import { esCierrePosesion, SIN_FUERA_RIVAL } from "./posesiones";
 import { referencia, type Referencia } from "./referencias";
 import { comparacion, deCadaDiez, type TonoComparacion } from "./textos";
 import { disponible, noDisponible, type Equipo, type Metrica } from "./tipos";
@@ -210,9 +210,21 @@ export type ClaveNormal = "perdidas" | "robos" | "paradas" | "fallosContra" | "n
 /** Cómo salió la tasa clave de un bloque frente a lo normal. */
 export type Valoracion = { k: number; n: number; tono: TonoComparacion; certeza: Certeza | null };
 
+type BloqueValorado = "perdidas" | "robos" | "paradas" | "fallos";
+
 export type AnalisisConsecuencias = ConsecuenciasPartido & {
   normales: Record<ClaveNormal, Referencia>;
-  valoracion: Record<"perdidas" | "robos" | "paradas" | "fallos", Valoracion>;
+  valoracion: Record<BloqueValorado, Valoracion>;
+  /** Por qué un bloque no se compara con lo normal (p. ej. el partido no
+   * registraba los tiros del rival fuera: sus posesiones no se cierran bien). */
+  notas: Partial<Record<BloqueValorado, string>>;
+};
+
+/** Qué tiene que tener registrado un partido para que su tasa cuente en lo normal. */
+const REQUISITO: Partial<Record<ClaveNormal, "tieneTirosRivalFuera" | "tieneExclusionesRival">> = {
+  perdidas: "tieneTirosRivalFuera",
+  fallosContra: "tieneTirosRivalFuera",
+  netoExclusionRival: "tieneExclusionesRival",
 };
 
 const tasa = (k: number, n: number) => (n > 0 ? k / n : null);
@@ -248,30 +260,41 @@ export function valorar(k: number, n: number, normal: number, mejorSiMayor: bool
 
 /** Consecuencias del partido + lo normal de la temporada (mismas funciones
  * sobre los demás partidos con segundo, sin el analizado; mezcla con la
- * referencia fija si hay menos de 3). */
+ * referencia fija si hay menos de 3). Cada tasa sale solo de los partidos
+ * que registraban lo que mide (REQUISITO). */
 export function analizarConsecuencias(partido: PartidosRow, eventos: EventosRow[], contexto: ContextoTemporada): Metrica<AnalisisConsecuencias> {
   const actual = consecuenciasPartido(partido, eventos);
   if (!actual.disponible) return actual;
   const otros = contexto.partidos
     .filter((p) => p.id !== partido.id)
-    .map((p) => consecuenciasPartido(p, contexto.eventosPorPartido.get(p.id) ?? []))
-    .filter((m): m is { disponible: true; valor: ConsecuenciasPartido } => m.disponible)
-    .map((m) => tasasDe(m.valor));
+    .flatMap((p) => {
+      const evs = normalizarEventos(contexto.eventosPorPartido.get(p.id) ?? []);
+      const m = consecuenciasPartido(p, evs);
+      return m.disponible ? [{ tasas: tasasDe(m.valor), calidad: calidadDatos(p, evs) }] : [];
+    });
   const claves = Object.keys(REFERENCIA_CONSECUENCIAS) as ClaveNormal[];
-  const normales = Object.fromEntries(claves.map((k) => [k, referencia(otros.map((t) => t[k]), REFERENCIA_CONSECUENCIAS[k])])) as Record<
-    ClaveNormal,
-    Referencia
-  >;
+  const normales = Object.fromEntries(
+    claves.map((k) => {
+      const req = REQUISITO[k];
+      const validos = req ? otros.filter((o) => o.calidad[req]) : otros;
+      return [k, referencia(validos.map((o) => o.tasas[k]), REFERENCIA_CONSECUENCIAS[k])];
+    }),
+  ) as Record<ClaveNormal, Referencia>;
   const c = actual.valor;
   const util = (b: BloqueAccion) => b.total - b.sinDato;
+  // Sin los tiros del rival fuera, sus posesiones tras nuestras pérdidas y
+  // fallos no se cierran bien: no se comparan con lo normal.
+  const conFuera = calidadDatos(partido, normalizarEventos(eventos)).tieneTirosRivalFuera;
+  const neutra = (k: number, n: number): Valoracion => ({ k, n, tono: "igual", certeza: null });
   return disponible({
     ...c,
     normales,
     valoracion: {
-      perdidas: valorar(c.perdidas.gol, util(c.perdidas), normales.perdidas.valor, false),
+      perdidas: conFuera ? valorar(c.perdidas.gol, util(c.perdidas), normales.perdidas.valor, false) : neutra(c.perdidas.gol, util(c.perdidas)),
       robos: valorar(c.robos.gol, util(c.robos), normales.robos.valor, true),
       paradas: valorar(c.paradas.gol, util(c.paradas), normales.paradas.valor, true),
-      fallos: valorar(c.fallos.contra, util(c.fallos), normales.fallosContra.valor, false),
+      fallos: conFuera ? valorar(c.fallos.contra, util(c.fallos), normales.fallosContra.valor, false) : neutra(c.fallos.contra, util(c.fallos)),
     },
+    notas: conFuera ? {} : { perdidas: SIN_FUERA_RIVAL, fallos: SIN_FUERA_RIVAL },
   });
 }

@@ -3,6 +3,7 @@ import type { EventoPartido, EventosRow } from "@/types/database";
 import { analizarConsecuencias, consecuenciasPartido, exclusionesDeJugador, type ConsecuenciasPartido } from "./consecuencias";
 import { REFERENCIA_CONSECUENCIAS } from "./constantes";
 import { ev, partidoFixture, tiro } from "./fixtures";
+import { SIN_FUERA_RIVAL } from "./posesiones";
 
 const perdida = (equipo: "propio" | "rival", segundo: number, jugador: string | null = null) =>
   ev({ tipo: "perdida", equipo_origen: equipo, resultado: null, segundo, jugador_id: jugador });
@@ -230,5 +231,77 @@ describe("lo normal de la temporada", () => {
     expect(r.valor.normales.perdidas.valor).toBeCloseTo(0.5);
     // Y la valoración del partido: 1 de 1 frente a 5 de cada 10, peor de lo normal.
     expect(r.valor.valoracion.perdidas.tono).toBe("malo");
+  });
+});
+
+describe("lo normal solo sale de partidos que registraban lo que mide", () => {
+  const ANTIGUA = "2026-10-01"; // antes de la captura ampliada
+  const conPerdidas = (id: string, fecha: string, goles: number, conFueraRival: boolean) => {
+    const evs: EventosRow[] = [];
+    for (let i = 0; i < 4; i++) {
+      evs.push(perdida("propio", 100 + i * 100, "a"), t("rival", i < goles ? "gol" : "parado", 130 + i * 100));
+    }
+    if (conFueraRival) evs.push(t("rival", "fuera", 1500));
+    return { partido: partidoFixture({ id, fecha }), eventos: evs.map((e) => ({ ...e, partido_id: id })) };
+  };
+
+  it("pérdidas y fallos: no cuentan los partidos sin tiros del rival fuera registrados", () => {
+    const partido = partidoFixture({ id: "hoy" });
+    const hoy = [perdida("propio", 100, "a"), t("rival", "gol", 105)].map((e) => ({ ...e, partido_id: "hoy" }));
+    // Tres partidos válidos (1 de 4) y uno antiguo sin fuera del rival (4 de 4): este no debe contar.
+    const os = [
+      conPerdidas("o1", "2026-11-06", 1, false),
+      conPerdidas("o2", "2026-11-07", 1, false),
+      conPerdidas("o3", ANTIGUA, 1, true),
+      conPerdidas("viejo", ANTIGUA, 4, false),
+    ];
+    const contexto = {
+      partidos: [partido, ...os.map((x) => x.partido)],
+      eventosPorPartido: new Map([["hoy", hoy], ...os.map((x): [string, EventosRow[]] => [x.partido.id, x.eventos])]),
+    };
+    const r = analizarConsecuencias(partido, hoy, contexto);
+    if (!r.disponible) throw new Error(r.motivo);
+    expect(r.valor.normales.perdidas).toMatchObject({ n: 3, mezclada: false });
+    expect(r.valor.normales.perdidas.valor).toBeCloseTo(0.25);
+    // Las paradas no dependen de eso: cuentan todos los que las tienen.
+    expect(r.valor.normales.paradas.n).toBe(3); // "viejo" no tiene paradas
+  });
+
+  it("exclusión del rival: solo partidos que registraban las exclusiones del rival", () => {
+    const partido = partidoFixture({ id: "hoy" });
+    const hoy = [t("propio", "gol", 100)].map((e) => ({ ...e, partido_id: "hoy" }));
+    const excl = (id: string, fecha: string, rival: boolean) => ({
+      partido: partidoFixture({ id, fecha }),
+      eventos: [
+        ev({ tipo: "exclusion", equipo_origen: "propio", resultado: null, segundo: 600 }),
+        ...(rival ? [ev({ tipo: "exclusion", equipo_origen: "rival", resultado: null, segundo: 900 })] : []),
+        t("propio", "gol", 950),
+      ].map((e) => ({ ...e, partido_id: id })),
+    });
+    // o2 es antiguo y no tiene exclusiones del rival: no se sabe si las hubo.
+    const os = [excl("o1", ANTIGUA, true), excl("o2", ANTIGUA, false), excl("o3", "2026-11-08", false)];
+    const contexto = {
+      partidos: [partido, ...os.map((x) => x.partido)],
+      eventosPorPartido: new Map([["hoy", hoy], ...os.map((x): [string, EventosRow[]] => [x.partido.id, x.eventos])]),
+    };
+    const r = analizarConsecuencias(partido, hoy, contexto);
+    if (!r.disponible) throw new Error(r.motivo);
+    expect(r.valor.normales.netoExclusionRival.n).toBe(1);
+    expect(r.valor.normales.netoExclusionPropia.n).toBe(3);
+  });
+
+  it("si el partido analizado no registraba los tiros del rival fuera, pérdidas y fallos no se valoran (con nota)", () => {
+    const partido = partidoFixture({ id: "hoy", fecha: ANTIGUA });
+    const hoy = [perdida("propio", 100, "a"), t("rival", "gol", 105), t("propio", "parado", 200, "a"), t("rival", "gol", 204)].map((e) => ({
+      ...e,
+      partido_id: "hoy",
+    }));
+    const r = analizarConsecuencias(partido, hoy, { partidos: [partido], eventosPorPartido: new Map([["hoy", hoy]]) });
+    if (!r.disponible) throw new Error(r.motivo);
+    expect(r.valor.valoracion.perdidas).toMatchObject({ tono: "igual", certeza: null });
+    expect(r.valor.valoracion.fallos).toMatchObject({ tono: "igual", certeza: null });
+    expect(r.valor.notas.perdidas).toBe(SIN_FUERA_RIVAL);
+    expect(r.valor.notas.fallos).toBe(SIN_FUERA_RIVAL);
+    expect(r.valor.notas.robos).toBeUndefined();
   });
 });
