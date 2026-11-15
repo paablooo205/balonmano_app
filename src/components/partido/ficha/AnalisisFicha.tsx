@@ -5,6 +5,7 @@ import { analizarFicha } from "@/lib/analitica/ficha";
 import { analizarJugador } from "@/lib/analitica/jugador";
 import { nombrar, nombresEquipos } from "@/lib/analitica/textos";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
+import { AvisoSinAcciones } from "./AvisoSinAcciones";
 import { ETIQUETA_SECCION } from "./estilo";
 import { ProveedorEquipos } from "./equipos";
 import { nombresDe } from "./nombres";
@@ -21,8 +22,8 @@ import { SeccionSemana } from "./SeccionSemana";
 /** La ficha nueva, contada de arriba abajo: lo que hay que saber, cómo fue,
  * cómo atacamos, qué supusieron las acciones, porterías, sanciones, quién
  * marcó la diferencia y qué trabajar. FichaTecnica la carga para el cuerpo
- * técnico (no en la ficha compartida) y deja de pintar los gráficos antiguos
- * a los que sustituye. */
+ * técnico con sesión cuando el partido tiene acciones registradas (no en la
+ * ficha compartida) y deja de pintar los gráficos antiguos a los que sustituye. */
 export default function AnalisisFicha({
   partido,
   eventos,
@@ -41,6 +42,8 @@ export default function AnalisisFicha({
   // Todo el análisis se calcula una vez por partido/temporada.
   const analisis = useMemo(() => (contexto ? analizarFicha(partido, eventos, contexto) : null), [partido, eventos, contexto]);
   const equipos = useMemo(() => nombresEquipos(nombreEquipo, partido.rival), [nombreEquipo, partido.rival]);
+  // Error al cargar o ningún otro partido: "lo normal" sale de los valores fijos de referencia.
+  const sinTemporada = !!contexto && !contexto.partidos.some((p) => p.id !== partido.id);
   const conclusiones = useMemo(() => {
     if (!analisis) return null;
     const nombres = nombresDe(jugadores);
@@ -55,6 +58,8 @@ export default function AnalisisFicha({
     [jugadorPanel, analisis, contexto, partido, eventos],
   );
 
+  // FichaTecnica no la carga sin acciones; por si acaso, nunca un análisis de la nada.
+  if (eventos.length === 0) return <AvisoSinAcciones />;
   if (!analisis || !conclusiones) {
     return (
       <div aria-busy="true">
@@ -66,8 +71,13 @@ export default function AnalisisFicha({
   return (
     <ProveedorEquipos value={equipos}>
     <div className="flex flex-col gap-6 md:gap-8">
-      <SeccionResumen golesFavor={analisis.golesFavor} golesContra={analisis.golesContra} factores={analisis.factores} claves={conclusiones.claves} />
-      <SeccionPartido desarrollo={analisis.desarrollo} marcador={analisis.marcador} sanciones={analisis.sanciones} consecuencias={analisis.consecuencias} jugadores={jugadores} />
+      {sinTemporada && (
+        <p role="note" className="-mb-3 text-[12px] leading-snug text-[var(--color-text-muted)] md:-mb-5">
+          Sin temporada para comparar: se usan valores de referencia.
+        </p>
+      )}
+      <SeccionResumen resultado={analisis.resultado} factores={analisis.factores} claves={conclusiones.claves} />
+      <SeccionPartido resultado={analisis.resultado} desarrollo={analisis.desarrollo} marcador={analisis.marcador} sanciones={analisis.sanciones} consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionAtaque ataque={analisis.ataque} jugadores={jugadores} />
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />

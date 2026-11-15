@@ -23,11 +23,14 @@ import {
 } from "@/lib/partidoStats";
 import { dividirPorParte, generarInsights } from "@/lib/insights";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
+import { AvisoSinAcciones } from "@/components/partido/ficha/AvisoSinAcciones";
+import { modoFicha } from "@/components/partido/ficha/modoFicha";
 
-/** La ficha nueva (analítica contada de arriba abajo) para el cuerpo técnico,
- * en un trozo aparte que solo se descarga al abrir una ficha con sesión. La
+/** La ficha nueva (analítica contada de arriba abajo) para el cuerpo técnico
+ * con sesión, en un trozo aparte que solo se descarga cuando se pinta. La
  * ficha compartida (`soloLectura`, enlace público) no la carga: mantiene
- * exactamente la ficha de siempre. */
+ * exactamente la ficha de siempre. Un partido sin acciones registradas
+ * tampoco: aviso y ficha de siempre (ver `modoFicha`). */
 const AnalisisFicha = lazy(() => import("@/components/partido/ficha/AnalisisFicha"));
 
 export function FichaTecnica({
@@ -48,8 +51,8 @@ export function FichaTecnica({
   onActualizado?: (partido: PartidosRow) => void;
   soloLectura?: boolean;
 }) {
-  /** Secciones nuevas (solo en local y fuera de la vista compartida). */
-  const nuevo = !soloLectura;
+  /** Ficha nueva para el cuerpo técnico con sesión; la compartida y los partidos sin acciones, la de siempre. */
+  const modo = modoFicha(soloLectura, eventos.length);
   const [jugadorPanel, setJugadorPanel] = useState<JugadoresRow | null>(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
@@ -112,6 +115,82 @@ export function FichaTecnica({
     }
   }
 
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {!soloLectura &&
+          (partido.token_publico ? (
+            <>
+              <Button variant="secondary" size="sm" onClick={() => copiarLink(partido.token_publico!)}>
+                {copiado ? "Copiado" : "Copiar link"}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={dejarDeCompartir} disabled={compartiendo}>
+                Dejar de compartir
+              </Button>
+            </>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={compartir} disabled={compartiendo}>
+              {compartiendo ? "Compartiendo..." : "Compartir ficha"}
+            </Button>
+          ))}
+        <Button variant="secondary" size="sm" onClick={descargarFichaPdf} disabled={descargandoPdf}>
+          <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
+        </Button>
+      </div>
+      {modo === "sin-acciones" && <AvisoSinAcciones />}
+      {modo === "nueva" && (
+        <Suspense fallback={null}>
+          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} />
+        </Suspense>
+      )}
+      {modo !== "nueva" && <FichaAntigua partido={partido} jugadores={jugadores} eventos={eventos} cuerpoTecnico={cuerpoTecnico} onSeleccionar={setJugadorPanel} />}
+
+      {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (
+        <div className="card-surface flex flex-col gap-3 p-4">
+          {partido.problemas_detectados && (
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Problemas detectados</div>
+              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.problemas_detectados}</p>
+            </div>
+          )}
+          {partido.acciones_siguiente_semana && (
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Acciones para la semana siguiente</div>
+              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.acciones_siguiente_semana}</p>
+            </div>
+          )}
+          {partido.notas_adicionales && (
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Notas adicionales</div>
+              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.notas_adicionales}</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {jugadorPanel && (
+        <PanelJugadorPartido jugador={jugadorPanel} partido={partido} eventos={eventos} onCerrar={() => setJugadorPanel(null)} />
+      )}
+    </div>
+  );
+}
+
+/** La ficha de siempre: la compartida (solo lectura) y la del cuerpo técnico
+ * cuando el partido no tiene acciones registradas. Sus cálculos solo se hacen
+ * cuando se pinta (la ficha nueva no los necesita). */
+function FichaAntigua({
+  partido,
+  jugadores,
+  eventos,
+  cuerpoTecnico,
+  onSeleccionar,
+}: {
+  partido: PartidosRow;
+  jugadores: JugadoresRow[];
+  eventos: EventosRow[];
+  cuerpoTecnico?: string[] | null;
+  onSeleccionar: (j: JugadoresRow) => void;
+}) {
   const tirosJuego = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && !e.es_penalti);
   const tirosPenalti = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && e.es_penalti);
   const zonasJuego = distribucionPorZona(tirosJuego);
@@ -146,179 +225,119 @@ export function FichaTecnica({
   });
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {!soloLectura &&
-          (partido.token_publico ? (
-            <>
-              <Button variant="secondary" size="sm" onClick={() => copiarLink(partido.token_publico!)}>
-                {copiado ? "Copiado" : "Copiar link"}
-              </Button>
-              <Button variant="secondary" size="sm" onClick={dejarDeCompartir} disabled={compartiendo}>
-                Dejar de compartir
-              </Button>
-            </>
-          ) : (
-            <Button variant="secondary" size="sm" onClick={compartir} disabled={compartiendo}>
-              {compartiendo ? "Compartiendo..." : "Compartir ficha"}
-            </Button>
-          ))}
-        <Button variant="secondary" size="sm" onClick={descargarFichaPdf} disabled={descargandoPdf}>
-          <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
-        </Button>
-      </div>
-      {nuevo && (
-        <Suspense fallback={null}>
-          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} nombreEquipo={nombreEquipo} />
-        </Suspense>
-      )}
-      {/* En la ficha nueva, "¿Dónde tiramos y dónde nos tiraron?" ya cuenta lo de las zonas. */}
-      {!nuevo && <InsightsCard insights={insights} />}
-      {!nuevo && <LineaMarcador eventos={eventos} />}
+    <>
+      <InsightsCard insights={insights} />
+      <LineaMarcador eventos={eventos} />
 
-      {/* La ficha nueva sustituye a estos gráficos; la compartida (solo lectura) los mantiene. */}
-      {!nuevo && (
-        <>
-          <div>
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Eficacia de tiro</div>
-            <div className="flex items-center justify-center gap-6 card-surface p-4">
-              <AnilloDonut
-                tamano={96}
-                segmentos={[
-                  { label: "Gol", valor: desgloseJuego.gol, color: "var(--color-success)" },
-                  { label: "Parado", valor: desgloseJuego.parado, color: "#3d8ad6" },
-                  { label: "Fuera", valor: desgloseJuego.fuera, color: "var(--color-accent)" },
-                  { label: "Poste", valor: desgloseJuego.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
-                ]}
-                centro={
-                  pctJuego === null ? (
-                    <div className="flex flex-col items-center leading-tight">
-                      <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
-                      <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center leading-none">
-                      <span className="stat-number text-lg text-[var(--color-ink)]">{pctJuego}%</span>
-                      <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
-                    </div>
-                  )
-                }
-              />
-              <AnilloDonut
-                tamano={96}
-                segmentos={[
-                  { label: "Gol", valor: desglosePenalti.gol, color: "var(--color-success)" },
-                  { label: "Parado", valor: desglosePenalti.parado, color: "#3d8ad6" },
-                  { label: "Fuera", valor: desglosePenalti.fuera, color: "var(--color-accent)" },
-                  { label: "Poste", valor: desglosePenalti.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
-                ]}
-                centro={
-                  pctPenalti === null ? (
-                    <div className="flex flex-col items-center leading-tight">
-                      <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
-                      <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center leading-none">
-                      <span className="stat-number text-sm text-[var(--color-ink)]">{pctPenalti}%</span>
-                      <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
-                    </div>
-                  )
-                }
-              />
-            </div>
-          </div>
-
-          <div className="card-surface p-4">
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Tiro propio</div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <BloqueTiro
-                titulo="Juego abierto"
-                detalle={eficaciaConDetalle(eventos, { soloPenalti: false })}
-                zonas={zonasJuego}
-                total={tirosJuego.length}
-                aciertosPorZona={golesZonasJuego}
-                etiquetaAcierto="goles"
-              />
-              <BloqueTiro
-                titulo="7 metros"
-                detalle={eficaciaConDetalle(eventos, { soloPenalti: true })}
-                zonas={zonasPenalti}
-                total={tirosPenalti.length}
-                aciertosPorZona={golesZonasPenalti}
-                etiquetaAcierto="goles"
-              />
-            </div>
-          </div>
-
-          <div className="card-surface p-4">
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Nuestra portería · tiros del rival</div>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <BloqueTiro
-                titulo="Juego abierto"
-                detalle={porcentajeParadas(eventos, { soloPenalti: false })}
-                zonas={zonasRivalJuego}
-                total={tirosRivalJuego.length}
-                aciertosPorZona={paradasZonasRivalJuego}
-                etiquetaAcierto="paradas"
-              />
-              <BloqueTiro
-                titulo="7 metros"
-                detalle={porcentajeParadas(eventos, { soloPenalti: true })}
-                zonas={zonasRivalPenalti}
-                total={tirosRivalPenalti.length}
-                aciertosPorZona={paradasZonasRivalPenalti}
-                etiquetaAcierto="paradas"
-              />
-            </div>
-          </div>
-
-          <BarrasJugador jugadores={jugadores} eventos={eventos} onSeleccionar={setJugadorPanel} />
-
-          <div>
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Pérdidas y robos</div>
-            <div className="flex justify-center card-surface p-4">
-              <AnilloDonut
-                tamano={96}
-                segmentos={[
-                  { label: "Robos", valor: robos(eventos), color: "var(--color-success)" },
-                  { label: "Pérdidas", valor: perdidas(eventos), color: "var(--color-warning)" },
-                ]}
-              />
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* En la ficha nueva, "¿Cómo fue el partido?" y las sanciones sustituyen a estos dos. */}
-      {!nuevo && <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />}
-
-      {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (
-        <div className="card-surface flex flex-col gap-3 p-4">
-          {partido.problemas_detectados && (
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Problemas detectados</div>
-              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.problemas_detectados}</p>
-            </div>
-          )}
-          {partido.acciones_siguiente_semana && (
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Acciones para la semana siguiente</div>
-              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.acciones_siguiente_semana}</p>
-            </div>
-          )}
-          {partido.notas_adicionales && (
-            <div>
-              <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-accent)]">Notas adicionales</div>
-              <p className="mt-1 whitespace-pre-line text-sm text-[var(--color-text-muted)]">{partido.notas_adicionales}</p>
-            </div>
-          )}
+      <div>
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Eficacia de tiro</div>
+        <div className="flex items-center justify-center gap-6 card-surface p-4">
+          <AnilloDonut
+            tamano={96}
+            segmentos={[
+              { label: "Gol", valor: desgloseJuego.gol, color: "var(--color-success)" },
+              { label: "Parado", valor: desgloseJuego.parado, color: "#3d8ad6" },
+              { label: "Fuera", valor: desgloseJuego.fuera, color: "var(--color-accent)" },
+              { label: "Poste", valor: desgloseJuego.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
+            ]}
+            centro={
+              pctJuego === null ? (
+                <div className="flex flex-col items-center leading-tight">
+                  <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
+                  <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center leading-none">
+                  <span className="stat-number text-lg text-[var(--color-ink)]">{pctJuego}%</span>
+                  <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
+                </div>
+              )
+            }
+          />
+          <AnilloDonut
+            tamano={96}
+            segmentos={[
+              { label: "Gol", valor: desglosePenalti.gol, color: "var(--color-success)" },
+              { label: "Parado", valor: desglosePenalti.parado, color: "#3d8ad6" },
+              { label: "Fuera", valor: desglosePenalti.fuera, color: "var(--color-accent)" },
+              { label: "Poste", valor: desglosePenalti.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
+            ]}
+            centro={
+              pctPenalti === null ? (
+                <div className="flex flex-col items-center leading-tight">
+                  <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
+                  <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center leading-none">
+                  <span className="stat-number text-sm text-[var(--color-ink)]">{pctPenalti}%</span>
+                  <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
+                </div>
+              )
+            }
+          />
         </div>
-      )}
+      </div>
 
-      {jugadorPanel && (
-        <PanelJugadorPartido jugador={jugadorPanel} partido={partido} eventos={eventos} onCerrar={() => setJugadorPanel(null)} />
-      )}
-    </div>
+      <div className="card-surface p-4">
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Tiro propio</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BloqueTiro
+            titulo="Juego abierto"
+            detalle={eficaciaConDetalle(eventos, { soloPenalti: false })}
+            zonas={zonasJuego}
+            total={tirosJuego.length}
+            aciertosPorZona={golesZonasJuego}
+            etiquetaAcierto="goles"
+          />
+          <BloqueTiro
+            titulo="7 metros"
+            detalle={eficaciaConDetalle(eventos, { soloPenalti: true })}
+            zonas={zonasPenalti}
+            total={tirosPenalti.length}
+            aciertosPorZona={golesZonasPenalti}
+            etiquetaAcierto="goles"
+          />
+        </div>
+      </div>
+
+      <div className="card-surface p-4">
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Nuestra portería · tiros del rival</div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <BloqueTiro
+            titulo="Juego abierto"
+            detalle={porcentajeParadas(eventos, { soloPenalti: false })}
+            zonas={zonasRivalJuego}
+            total={tirosRivalJuego.length}
+            aciertosPorZona={paradasZonasRivalJuego}
+            etiquetaAcierto="paradas"
+          />
+          <BloqueTiro
+            titulo="7 metros"
+            detalle={porcentajeParadas(eventos, { soloPenalti: true })}
+            zonas={zonasRivalPenalti}
+            total={tirosRivalPenalti.length}
+            aciertosPorZona={paradasZonasRivalPenalti}
+            etiquetaAcierto="paradas"
+          />
+        </div>
+      </div>
+
+      <BarrasJugador jugadores={jugadores} eventos={eventos} onSeleccionar={onSeleccionar} />
+
+      <div>
+        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Pérdidas y robos</div>
+        <div className="flex justify-center card-surface p-4">
+          <AnilloDonut
+            tamano={96}
+            segmentos={[
+              { label: "Robos", valor: robos(eventos), color: "var(--color-success)" },
+              { label: "Pérdidas", valor: perdidas(eventos), color: "var(--color-warning)" },
+            ]}
+          />
+        </div>
+      </div>
+      <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />
+    </>
   );
 }

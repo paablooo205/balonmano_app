@@ -1,7 +1,7 @@
 /** Analítica de la ficha técnica (post-partido): "Desarrollo del partido" y
  * "Ataque". Solo compone el motor (analizarPartido + probabilidad + certeza);
  * la redacción vive en `textos.ts` y la pintura en components/partido/ficha. */
-import { normalizarEventos } from "@/lib/partidoStats";
+import { marcadorNumerico, normalizarEventos } from "@/lib/partidoStats";
 import type { EventosRow, PartidosRow } from "@/types/database";
 import { certeza, type Certeza } from "./claves";
 import { analizarConsecuencias, type AnalisisConsecuencias } from "./consecuencias";
@@ -20,6 +20,17 @@ import { disponible, noDisponible, type Equipo, type Metrica } from "./tipos";
 import { tipoLanzamiento } from "./xg";
 
 const SIN_SEGUNDO = "Este partido no tiene el segundo exacto de cada acción";
+export const SIN_RESULTADO_COMPLETO = "Las acciones registradas no suman el resultado oficial: faltan acciones por registrar";
+
+/** El resultado del partido: el oficial (`partido.resultado`) si está escrito;
+ * si no, lo que suman las acciones. Si no cuadran, `discrepancia` dice por
+ * qué lo que depende del resultado no se cuenta. */
+export type ResultadoFicha = {
+  favor: number;
+  contra: number;
+  registrado: { favor: number; contra: number };
+  discrepancia: string | null;
+};
 
 export type FilaVia = {
   via: ViaAtaque | "7m";
@@ -57,8 +68,10 @@ export type AtaqueFicha = {
 };
 
 export type AnalisisFicha = {
+  /** Goles que suman las acciones registradas. */
   golesFavor: number;
   golesContra: number;
+  resultado: ResultadoFicha;
   desarrollo: DesarrolloFicha;
   ataque: AtaqueFicha;
   /** Qué supuso cada acción (pérdidas, robos, paradas, fallos, exclusiones, 7 m). */
@@ -89,6 +102,15 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
   const exclusiones = intervalosExclusion(eventos, duracionTotalSeg);
   const parciales = a.parciales.disponible ? a.parciales.valor : [];
   const { golesFavor, golesContra } = a.posesiones.conteo;
+  // `marcadorNumerico` sin eventos lee el resultado escrito a mano.
+  const oficial = marcadorNumerico(partido, []);
+  const cuadra = !oficial || (oficial.favor === golesFavor && oficial.contra === golesContra);
+  const resultado: ResultadoFicha = {
+    favor: oficial?.favor ?? golesFavor,
+    contra: oficial?.contra ?? golesContra,
+    registrado: { favor: golesFavor, contra: golesContra },
+    discrepancia: cuadra ? null : SIN_RESULTADO_COMPLETO,
+  };
 
   const probabilidadBruta: Metrica<ResultadoProbabilidad> = !a.calidad.tieneSegundo
     ? noDisponible(SIN_SEGUNDO)
@@ -114,7 +136,7 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
 
   // Partido terminado: el momento clave es el que va en el sentido del resultado
   // (en una derrota, dónde se perdió). Empate: el mayor salto, sea cual sea.
-  const sentido = golesFavor > golesContra ? 1 : golesFavor < golesContra ? -1 : undefined;
+  const sentido = resultado.favor > resultado.contra ? 1 : resultado.favor < resultado.contra ? -1 : undefined;
   const probabilidad: Metrica<ResultadoProbabilidad> =
     probabilidadBruta.disponible && sentido
       ? disponible({ ...probabilidadBruta.valor, momentoClave: elegirMomentoClave(probabilidadBruta.valor.serie, eventos, parciales, sentido) })
@@ -130,7 +152,8 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
     parciales: a.parciales,
     sequias: a.sequias,
     efectoTiemposMuertos: a.tiemposMuertos,
-    titular: a.calidad.tieneSegundo
+    // El titular cuenta el resultado: con acciones que no lo suman, no se dice.
+    titular: a.calidad.tieneSegundo && cuadra
       ? titularDesarrollo({
           golesFavor,
           golesContra,
@@ -180,6 +203,7 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
   return {
     golesFavor,
     golesContra,
+    resultado,
     consecuencias,
     porterias,
     marcador: resumenMarcador(partido, eventos),

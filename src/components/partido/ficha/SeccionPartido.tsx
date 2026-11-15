@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { AnalisisConsecuencias } from "@/lib/analitica/consecuencias";
-import type { DesarrolloFicha } from "@/lib/analitica/ficha";
+import type { DesarrolloFicha, ResultadoFicha } from "@/lib/analitica/ficha";
 import type { ResumenMarcador, ResumenSanciones } from "@/lib/analitica/marcador";
 import { fraseMovimientos, movimientosMarcador, type Movimiento } from "@/lib/analitica/movimientos";
-import { capitalizar, conSigno, porcentaje, queMomento, titularMarcador, titularSanciones } from "@/lib/analitica/textos";
+import { capitalizar, conSigno, marcador as marcadorTexto, porcentaje, queMomento, titularMarcador, titularSanciones } from "@/lib/analitica/textos";
 import type { Metrica } from "@/lib/analitica/tipos";
 import type { JugadoresRow } from "@/types/database";
 import { claveMovimiento, type ModoMarcador } from "./capasMarcador";
@@ -36,7 +36,9 @@ export function SeccionPartido({
   sanciones,
   consecuencias,
   jugadores,
+  resultado,
 }: {
+  resultado: ResultadoFicha;
   desarrollo: DesarrolloFicha;
   marcador: Metrica<ResumenMarcador>;
   sanciones: ResumenSanciones;
@@ -134,6 +136,12 @@ export function SeccionPartido({
               <p className="min-h-[1.4em] text-[15px] font-semibold leading-snug text-[var(--color-ink)]" aria-live="polite">
                 <SinCortarMarcadores texto={`${frase ?? "Nada movió el marcador más de la cuenta"}.`} />
               </p>
+              {resultado.discrepancia && (
+                <p className="text-[13px] leading-snug text-[var(--color-text-muted)]">
+                  El gráfico sigue las acciones registradas, que acaban en {marcadorTexto(resultado.registrado.favor, resultado.registrado.contra)}; el resultado oficial fue{" "}
+                  {marcadorTexto(resultado.favor, resultado.contra)}.
+                </p>
+              )}
               <GraficoMarcador r={m.valor} modo={modo} movimientos={movimientos} resaltado={resaltado} />
             </div>
           </>

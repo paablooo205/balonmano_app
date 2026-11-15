@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analizarFicha, filaVia, type FilaVia } from "./ficha";
+import { analizarFicha, filaVia, SIN_RESULTADO_COMPLETO, type FilaVia } from "./ficha";
 import { ev, partidoFixture, tiro } from "./fixtures";
 import type { MomentoClave } from "./probabilidad";
 import { disponible, noDisponible } from "./tipos";
@@ -140,5 +140,28 @@ describe("analizarFicha", () => {
     expect(r.ataque.vias.map((f) => f.via)).toEqual(["pivote", "extremo", "exterior"]);
     expect(r.ataque.colocacion.map((c) => c.jugadorId)).toEqual(["a"]);
     expect(r.ataque.acierto.disponible).toBe(true);
+  });
+});
+
+describe("resultado oficial frente a lo registrado", () => {
+  const evs = () => [
+    tiro("propio", "gol", { segundo: 100 }),
+    tiro("rival", "gol", { segundo: 200 }),
+    tiro("propio", "gol", { segundo: 300 }),
+    tiro("propio", "gol", { segundo: 400 }),
+  ];
+
+  it("si el resultado oficial no cuadra con las acciones, manda el oficial y se dice cuánto suman las acciones", () => {
+    const f = analizarFicha(partidoFixture({ resultado: "25-22" }), evs(), vacio);
+    expect(f.resultado).toEqual({ favor: 25, contra: 22, registrado: { favor: 3, contra: 1 }, discrepancia: SIN_RESULTADO_COMPLETO });
+    // Lo que depende del resultado no se cuenta con un marcador inventado.
+    expect(f.desarrollo.titular).toBeNull();
+  });
+
+  it("si cuadra (o no hay resultado escrito), el de las acciones, sin aviso", () => {
+    expect(analizarFicha(partidoFixture({ resultado: "3-1" }), evs(), vacio).resultado).toEqual({
+      favor: 3, contra: 1, registrado: { favor: 3, contra: 1 }, discrepancia: null,
+    });
+    expect(analizarFicha(partidoFixture({ resultado: null }), evs(), vacio).resultado.discrepancia).toBeNull();
   });
 });
