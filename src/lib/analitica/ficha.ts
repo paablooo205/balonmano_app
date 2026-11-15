@@ -4,6 +4,8 @@
 import { normalizarEventos } from "@/lib/partidoStats";
 import type { EventosRow, PartidosRow } from "@/types/database";
 import { certeza, type Certeza } from "./claves";
+import { analizarConsecuencias, type AnalisisConsecuencias } from "./consecuencias";
+import { impactoJugadores, porteriasFicha, type FilaImpacto, type PorteriasFicha } from "./fichaDetalle";
 import { MIN_TIROS_COLOCACION } from "./constantes";
 import { analizarPartido, type ContextoTemporada } from "./index";
 import { intervalosExclusion, type IntervaloExclusion } from "./numericas";
@@ -51,7 +53,16 @@ export type AtaqueFicha = {
   titular: string;
 };
 
-export type AnalisisFicha = { golesFavor: number; golesContra: number; desarrollo: DesarrolloFicha; ataque: AtaqueFicha };
+export type AnalisisFicha = {
+  golesFavor: number;
+  golesContra: number;
+  desarrollo: DesarrolloFicha;
+  ataque: AtaqueFicha;
+  /** Qué supuso cada acción (pérdidas, robos, paradas, fallos, exclusiones, 7 m). */
+  consecuencias: Metrica<AnalisisConsecuencias>;
+  porterias: PorteriasFicha;
+  jugadores: FilaImpacto[];
+};
 
 /** Una fila de acierto frente a la temporada, con tono y certeza. */
 export function filaVia(via: FilaVia["via"], goles: number, tiros: number, normal: number): FilaVia {
@@ -148,9 +159,18 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
     .filter((c) => c.tirosAPuerta >= MIN_TIROS_COLOCACION)
     .sort((x, y) => y.psxgMedio - x.psxgMedio || y.tirosAPuerta - x.tirosAPuerta);
 
+  const consecuencias = analizarConsecuencias(partido, eventos, contexto);
+  const eventosOtros = contexto.partidos
+    .filter((p) => p.id !== partido.id)
+    .flatMap((p) => normalizarEventos(contexto.eventosPorPartido.get(p.id) ?? []));
+  const porterias = porteriasFicha(eventos, a, eventosOtros);
+
   return {
     golesFavor,
     golesContra,
+    consecuencias,
+    porterias,
+    jugadores: impactoJugadores(eventos, a, consecuencias, porterias.porteros, eventosOtros),
     desarrollo,
     ataque: {
       eficiencia,

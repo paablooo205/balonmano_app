@@ -124,3 +124,29 @@ export const MIN_TIROS_COLOCACION = 3;
 export const MIN_TIROS_TITULAR_VIA = 3;
 /** Cambio mínimo de diferencial (después − antes) para dar un tiempo muerto por bueno o malo. */
 export const MIN_CAMBIO_TIEMPO_MUERTO = 2;
+
+/* ── Ficha técnica: qué supuso cada acción ────────────────────────────── */
+
+/** Un gol que llega como mucho estos segundos después de la acción (pérdida,
+ * robo, parada, tiro fallado) se cuenta "a la contra". */
+export const CONTRA_MAX_SEG = 10;
+/** Ventana para enlazar un "7m cometido/provocado" con el lanzamiento que le sigue. */
+export const VENTANA_SIETE_SEG = 90;
+/** Tasas de referencia mientras haya menos de N_MEZCLA_REFERENCIA partidos:
+ * cuántas pérdidas acaban en gol suyo, cuántos robos y paradas en gol
+ * nuestro, cuántos tiros fallados en gol suyo a la contra, goles netos por
+ * exclusión (nuestra y suya) y acierto en 7 metros (suyo y nuestro). */
+export const REFERENCIA_CONSECUENCIAS = {
+  perdidas: 0.5,
+  robos: 0.6,
+  paradas: 0.5,
+  fallosContra: 0.15,
+  netoExclusionPropia: -1,
+  netoExclusionRival: 1,
+  sieteCometido: 0.75,
+  sieteProvocado: 0.75,
+} as const;
+/** Tiros a puerta mínimos en una zona para colorearla frente a lo normal. */
+export const MIN_TIROS_ZONA = 2;
+/** Tiros mínimos de un jugador en otros partidos para tener "su normal". */
+export const MIN_TIROS_NORMAL_JUGADOR = 8;

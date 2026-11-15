@@ -283,3 +283,134 @@ export function textoAcierto(golesMenosXg: number): { valor: string; linea: stri
   }
   return { valor: "0", linea: "Marcamos lo que suelen dar esos tiros", tono: "igual" };
 }
+
+/* ── Ficha técnica: qué supuso cada acción ─────────────────────────────── */
+
+const nGoles = (n: number) => `${n} ${palabraGoles(n)}`;
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+const acabo = (n: number) => (n === 1 ? "acabó" : "acabaron");
+
+type ResumenDesenlaces = { total: number; gol: number; contra: number };
+
+/** Titular de "Qué supuso cada acción": lo que costaron las pérdidas frente
+ * a lo que dieron robos y paradas, con el nombre de quien más pesó. */
+export function titularConsecuencias(
+  c: { perdidas: ResumenDesenlaces & { porJugador: { jugadorId: string | null; gol: number }[] }; robos: ResumenDesenlaces; paradas: ResumenDesenlaces },
+  nombre: (id: string) => string,
+): string {
+  const coste = c.perdidas.gol;
+  const ganancia = c.robos.gol + c.paradas.gol;
+  if (coste === 0 && ganancia === 0) return "Ninguna pérdida, robo ni parada acabó en gol";
+  if (ganancia > coste) {
+    return coste === 0
+      ? `Robos y paradas nos dieron ${nGoles(ganancia)}; ninguna pérdida nos costó gol`
+      : `Robos y paradas nos dieron ${nGoles(ganancia)}; las pérdidas nos costaron ${coste}`;
+  }
+  const top = c.perdidas.porJugador[0];
+  const quien = top?.jugadorId ? nombre(top.jugadorId) : "";
+  if (top?.jugadorId && quien && top.gol >= 2 && top.gol * 2 >= coste) return `Las pérdidas nos costaron ${nGoles(coste)}; ${top.gol} de ${quien}`;
+  if (ganancia > 0) return `Las pérdidas nos costaron ${nGoles(coste)}; robos y paradas nos dieron ${ganancia}`;
+  return `Las pérdidas nos costaron ${nGoles(coste)}`;
+}
+
+/** "2 acabaron en gol suyo, 1 a la contra" / "ninguna acabó en gol nuestro". */
+export function detalleDesenlace(r: ResumenDesenlaces, de: "suyo" | "nuestro", femenino: boolean): string {
+  if (r.gol === 0) return `${femenino ? "ninguna" : "ninguno"} acabó en gol ${de}`;
+  const contra =
+    r.contra === 0 ? "" : r.contra === r.gol ? (r.gol === 1 ? ", a la contra" : `, ${femenino ? "todas" : "todos"} a la contra`) : `, ${r.contra} a la contra`;
+  return `${r.gol} ${acabo(r.gol)} en gol ${de}${contra}`;
+}
+
+export const ACCION = {
+  perdidas: { uno: "pérdida", varios: "pérdidas", de: "suyo", femenino: true },
+  robos: { uno: "robo", varios: "robos", de: "nuestro", femenino: false },
+  paradas: { uno: "parada", varios: "paradas", de: "nuestro", femenino: true },
+  fallos: { uno: "tiro fallado", varios: "tiros fallados", de: "suyo", femenino: false },
+} as const;
+
+/** "3 pérdidas" + "2 acabaron en gol suyo, 1 a la contra". */
+export function lineaAccion(tipo: keyof typeof ACCION, r: ResumenDesenlaces): { cuantas: string; detalle: string } {
+  const a = ACCION[tipo];
+  return { cuantas: plural(r.total, a.uno, a.varios), detalle: detalleDesenlace(r, a.de, a.femenino) };
+}
+
+const DOS_MIN = "2′";
+
+/** Exclusión con su parcial: "2′ a Asier", "min 14", "0-2". El tono compara
+ * los goles netos con los de una exclusión normal (nuestra o suya). */
+export function textoExclusion(
+  x: { equipo: "propio" | "rival"; jugadorId: string | null; cumple: string | null; oficial: 1 | 2 | null; roja: boolean; segundo: number; golesFavor: number; golesContra: number },
+  nombre: (id: string) => string,
+  normalNeto: number,
+): { quien: string; minuto: string; parcial: string; tono: TonoComparacion } {
+  let quien: string;
+  if (x.equipo === "rival") quien = x.roja ? "Roja suya" : `${DOS_MIN} suyo`;
+  else if (x.oficial != null) quien = `${DOS_MIN} al banquillo${x.cumple ? ` (la cumple ${nombre(x.cumple)})` : ""}`;
+  else {
+    const n = x.jugadorId ? nombre(x.jugadorId) : "";
+    quien = x.roja ? (n ? `Roja a ${n}` : "Roja nuestra") : n ? `${DOS_MIN} a ${n}` : `${DOS_MIN} nuestro`;
+  }
+  const dif = x.golesFavor - x.golesContra - normalNeto;
+  const tono: TonoComparacion = dif >= 1 ? "bueno" : dif <= -1 ? "malo" : "igual";
+  return { quien, minuto: `min ${minutoDe(x.segundo)}`, parcial: marcador(x.golesFavor, x.golesContra), tono };
+}
+
+/** "Cometido por Gorka", "min 16", "gol suyo" / "lo paró Unai". */
+export function textoSiete(
+  s: { tipo: "siete_cometido" | "siete_provocado"; jugadorId: string | null; segundo: number | null; lanzadorId: string | null; resultado: string | null },
+  nombre: (id: string) => string,
+): { quien: string; minuto: string | null; desenlace: string; tono: TonoComparacion } {
+  const cometido = s.tipo === "siete_cometido";
+  const n = s.jugadorId ? nombre(s.jugadorId) : "";
+  const quien = `${cometido ? "Cometido" : "Provocado"}${n ? ` por ${n}` : ""}`;
+  const minuto = s.segundo == null ? null : `min ${minutoDe(s.segundo)}`;
+  const lanzador = s.lanzadorId ? nombre(s.lanzadorId) : "";
+  if (s.resultado == null) return { quien, minuto, desenlace: "no consta el lanzamiento", tono: "igual" };
+  if (cometido) {
+    if (s.resultado === "gol") return { quien, minuto, desenlace: "gol suyo", tono: "malo" };
+    if (s.resultado === "parado") return { quien, minuto, desenlace: lanzador ? `lo paró ${lanzador}` : "lo paramos", tono: "bueno" };
+    return { quien, minuto, desenlace: "lo fallaron", tono: "bueno" };
+  }
+  if (s.resultado === "gol") return { quien, minuto, desenlace: lanzador ? `gol de ${lanzador}` : "gol nuestro", tono: "bueno" };
+  if (s.resultado === "parado") return { quien, minuto, desenlace: lanzador ? `se lo pararon a ${lanzador}` : "nos lo pararon", tono: "malo" };
+  return { quien, minuto, desenlace: lanzador ? `${lanzador} lo falló` : "lo fallamos", tono: "malo" };
+}
+
+/* ── Ficha técnica: porterías ──────────────────────────────────────────── */
+
+export const capitalizar = (t: string) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+
+type CeldaTexto = { zona: number; tiros: number; aciertos: number; normal: number; tono: TonoComparacion; certeza: string | null };
+
+/** La zona que más se salió de lo normal en un sentido (más tiros y más diferencia pesan más). */
+export function zonaDestacada<T extends CeldaTexto>(celdas: T[], tono: "bueno" | "malo"): T | null {
+  const peso = (c: T) => (c.certeza === "claro" ? 10 : 0) + Math.abs(c.aciertos / c.tiros - c.normal) * c.tiros;
+  return celdas.filter((c) => c.tono === tono && c.tiros > 0).sort((a, b) => peso(b) - peso(a))[0] ?? null;
+}
+
+/** "Arriba a la derecha: 3 de 3 (normal 6 de cada 10)". */
+export function textoZona(c: CeldaTexto, verbo: string): string {
+  return `${capitalizar(ZONA_EN_PALABRAS[c.zona])}: ${verbo} ${c.aciertos} de ${c.tiros} (normal ${textoDeCadaDiez(c.normal)})`;
+}
+
+/** Titular de "Porterías": el portero que más se salió de lo esperado y la
+ * zona por la que más nos castigaron. */
+export function titularPorterias(
+  en: { porteros: { porteroId: string | null; evitados: number; tirosAPuerta: number }[]; nuestraPorteria: { celdas: CeldaTexto[] } },
+  nombre: (id: string) => string,
+): string {
+  const destacado = en.porteros.filter((p) => p.porteroId && p.tirosAPuerta > 0).sort((a, b) => Math.abs(b.evitados) - Math.abs(a.evitados))[0];
+  const r = destacado ? redondear(destacado.evitados) : 0;
+  const portero =
+    destacado && r !== 0
+      ? r > 0
+        ? `${nombre(destacado.porteroId!)} paró ${nGoles(r)} más de lo esperado`
+        : `${nombre(destacado.porteroId!)} encajó ${nGoles(-r)} más de lo esperado`
+      : null;
+  const peor = zonaDestacada(en.nuestraPorteria.celdas, "malo");
+  const zona = peor ? `${ZONA_EN_PALABRAS[peor.zona]} nos marcaron ${peor.tiros - peor.aciertos} de ${peor.tiros}` : null;
+  if (portero && zona) return `${portero}; ${zona}`;
+  if (portero) return portero;
+  if (zona) return capitalizar(zona);
+  return "Las porterías, dentro de lo normal";
+}
