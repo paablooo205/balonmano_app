@@ -239,12 +239,20 @@ function causaDelTramo(desde: number, hasta: number, delta: number, eventos: Eve
 
 /** Momento clave de una serie: el mayor |Δ| entre cada punto i y el punto
  * max(0, i − VENTANA_MOMENTO_MIN), si llega a MIN_DELTA_MOMENTO. Se sitúa en el
- * punto i y su causa se busca en todo el tramo (punto inicial, punto i]. */
-export function elegirMomentoClave(serie: PuntoSerie[], eventos: EventosRow[], parciales: Parcial[]): MomentoClave | null {
+ * punto i y su causa se busca en todo el tramo (punto inicial, punto i].
+ * Con `sentido` solo cuentan los saltos de ese signo (la ficha de un partido
+ * perdido busca dónde se perdió, no la mejor racha). */
+export function elegirMomentoClave(
+  serie: PuntoSerie[],
+  eventos: EventosRow[],
+  parciales: Parcial[],
+  sentido?: 1 | -1,
+): MomentoClave | null {
   let mejor: { i: number; j: number; delta: number } | null = null;
   for (let i = 1; i < serie.length; i++) {
     const j = Math.max(0, i - VENTANA_MOMENTO_MIN);
     const delta = serie[i].pGanar - serie[j].pGanar;
+    if (sentido != null && Math.sign(delta) !== sentido) continue;
     if (Math.abs(delta) >= MIN_DELTA_MOMENTO && (!mejor || Math.abs(delta) > Math.abs(mejor.delta))) mejor = { i, j, delta };
   }
   if (!mejor) return null;

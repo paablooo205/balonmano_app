@@ -143,6 +143,14 @@ describe("calcularProbabilidad", () => {
     expect(m).toMatchObject({ segundo: 60, minuto: 1 });
     expect(m!.delta).toBeCloseTo(0.25, 5);
   });
+  it("momento clave con sentido: solo saltos de ese signo", () => {
+    const serie = [0.3, 0.9, 0.9, 0.9, 0.9, 0.7, 0.5, 0.4].map((pGanar, i) => ({ minuto: i, segundo: i * 60, pGanar }));
+    expect(elegirMomentoClave(serie, [], [])!.delta).toBeCloseTo(0.6, 5);
+    const caida = elegirMomentoClave(serie, [], [], -1);
+    expect(caida).toMatchObject({ segundo: 420 });
+    expect(caida!.delta).toBeCloseTo(-0.5, 5);
+    expect(elegirMomentoClave([0.5, 0.6].map((pGanar, i) => ({ minuto: i, segundo: i * 60, pGanar })), [], [], -1)).toBeNull();
+  });
   it("sin saltos grandes no hay momento clave", () => {
     const r = calcularProbabilidad({ partidoId: "p1", eventos: [tiro("propio", "gol", { segundo: 100 })], segundoAhora: 300, params, exclusiones: [], parciales: [] });
     expect(r.momentoClave).toBeNull();

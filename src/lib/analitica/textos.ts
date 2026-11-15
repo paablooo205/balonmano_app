@@ -140,6 +140,12 @@ export function queMomento(m: MomentoClave): string {
   return "racha de goles";
 }
 
+/** "de ganar: 71% → 38%": la probabilidad al empezar y al acabar el tramo
+ * del momento clave (`pFinal` es el punto del momento; `delta` su salto). */
+export function textoSaltoMomento(pFinal: number, delta: number): string {
+  return `de ganar: ${porcentaje(pFinal - delta)} → ${porcentaje(pFinal)}`;
+}
+
 export function textoMomento(m: MomentoClave): string {
   return `Min. ${m.minuto} · ${queMomento(m)}`;
 }
@@ -177,8 +183,9 @@ export function textoParcial(p: Parcial, maxMinuto?: number): { marcador: string
 }
 
 /** Sequía: "7 min sin marcar", "min 34-41". */
-export function textoSequia(s: Sequia, maxMinuto?: number): { duracion: string; tramo: string } {
-  return { duracion: `${Math.floor(s.segundos / 60)} min sin marcar`, tramo: tramoMinutos(s.inicioSeg, s.finSeg, maxMinuto) };
+export function textoSequia(s: Sequia, maxMinuto?: number): { cifra: string; duracion: string; tramo: string } {
+  const min = Math.floor(s.segundos / 60);
+  return { cifra: `${min}'`, duracion: `${min} min sin marcar`, tramo: tramoMinutos(s.inicioSeg, s.finSeg, maxMinuto) };
 }
 
 /** Efecto de un tiempo muerto: "TM nuestro · min 22 · antes 0-3 → después 3-1",

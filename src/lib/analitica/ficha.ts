@@ -8,7 +8,7 @@ import { MIN_TIROS_COLOCACION } from "./constantes";
 import { analizarPartido, type ContextoTemporada } from "./index";
 import { intervalosExclusion, type IntervaloExclusion } from "./numericas";
 import { SIN_FUERA_RIVAL } from "./posesiones";
-import { calcularProbabilidad, type ResultadoProbabilidad } from "./probabilidad";
+import { calcularProbabilidad, elegirMomentoClave, type ResultadoProbabilidad } from "./probabilidad";
 import type { EfectoTiempoMuerto, Parcial, Sequia } from "./rachas";
 import { comparacion, deCadaDiez, titularAtaque, titularDesarrollo, VIAS, type TonoComparacion, type ViaAtaque } from "./textos";
 import { disponible, noDisponible, type Equipo, type Metrica } from "./tipos";
@@ -67,7 +67,7 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
   const parciales = a.parciales.disponible ? a.parciales.valor : [];
   const { golesFavor, golesContra } = a.posesiones.conteo;
 
-  const probabilidad: Metrica<ResultadoProbabilidad> = !a.calidad.tieneSegundo
+  const probabilidadBruta: Metrica<ResultadoProbabilidad> = !a.calidad.tieneSegundo
     ? noDisponible(SIN_SEGUNDO)
     : !a.calidad.tieneTirosRivalFuera
       ? noDisponible(SIN_FUERA_RIVAL)
@@ -88,6 +88,14 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
               parciales,
             }),
           );
+
+  // Partido terminado: el momento clave es el que va en el sentido del resultado
+  // (en una derrota, dónde se perdió). Empate: el mayor salto, sea cual sea.
+  const sentido = golesFavor > golesContra ? 1 : golesFavor < golesContra ? -1 : undefined;
+  const probabilidad: Metrica<ResultadoProbabilidad> =
+    probabilidadBruta.disponible && sentido
+      ? disponible({ ...probabilidadBruta.valor, momentoClave: elegirMomentoClave(probabilidadBruta.valor.serie, eventos, parciales, sentido) })
+      : probabilidadBruta;
 
   const desarrollo: DesarrolloFicha = {
     duracionTotalSeg,

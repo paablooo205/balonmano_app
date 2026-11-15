@@ -35,7 +35,7 @@ describe("textos de la ficha", () => {
 
   it("sequía en minutos enteros", () => {
     expect(textoSequia({ equipo: "propio", inicioSeg: 2000, finSeg: 2450, segundos: 450 })).toEqual({
-      duracion: "7 min sin marcar", tramo: "min 34-41",
+      cifra: "7'", duracion: "7 min sin marcar", tramo: "min 34-41",
     });
   });
 
