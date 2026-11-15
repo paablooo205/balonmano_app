@@ -17,7 +17,7 @@ export function FilaFactor({ etiqueta, valor, escala, textoCero = "como siempre"
   const texto = r == null ? "sin datos" : r === 0 ? textoCero : golesTexto(r);
   return (
     <li className="grid grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_5.5rem] items-center gap-x-3 py-1.5 md:grid-cols-[10rem_minmax(0,1fr)_7rem]">
-      <span className="truncate text-[13px] font-semibold text-[var(--color-ink)]">{etiqueta}</span>
+      <span className="min-w-0 break-words text-[13px] font-semibold leading-tight text-[var(--color-ink)]">{etiqueta}</span>
       <span className="relative h-4" role="img" aria-label={`${etiqueta}: ${texto} frente a un partido normal`}>
         <span aria-hidden className="absolute inset-y-0 left-1/2 w-px bg-[#b9b4ab]" />
         {valor != null && valor !== 0 && (

@@ -181,7 +181,7 @@ export function candidatas(f: AnalisisFicha, nombre: (id: string) => string): Co
   for (const j of f.jugadores) {
     const n = nombre(j.jugadorId);
     if (!n) continue;
-    if (j.normalAcierto != null && j.certeza === "claro" && (j.tono === "bueno" || j.tono === "malo")) {
+    if (j.normalAcierto != null && j.conHistorial && j.certeza === "claro" && (j.tono === "bueno" || j.tono === "malo")) {
       const cifra = `${deTiros(j.goles, j.tiros)} en tiro (lo normal en su caso, ${textoDeCadaDiez(j.normalAcierto)})`;
       out.push({
         texto: `${n}: ${cifra}`,

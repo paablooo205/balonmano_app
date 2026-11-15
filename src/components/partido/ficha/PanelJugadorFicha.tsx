@@ -188,7 +188,7 @@ export function PanelJugadorFicha({ j, jugador, onCerrar }: { j: AnalisisJugador
               <p className="text-[12px] leading-snug text-[var(--color-text-muted)]">
                 {j.esPortero
                   ? "Goles que paró de más (o encajó de más) por dónde le tiraron."
-                  : "Goles que sumó (a la derecha) o restó (a la izquierda): su tiro frente a su acierto de siempre, los goles tras sus robos, los goles de " + eq.r + " tras sus pérdidas y las contras tras sus tiros fallados."}
+                  : `Goles que sumó (a la derecha) o restó (a la izquierda), todo frente a lo normal: sus goles frente a lo que suele marcar con esos tiros, los goles tras sus robos, los goles de ${eq.r} tras sus pérdidas y las contras de ${eq.r} tras sus tiros fallados (el fallo en sí ya cuenta en su tiro).`}
               </p>
               <ul>
                 {j.saldo.map((x) => (
@@ -243,9 +243,10 @@ export function PanelJugadorFicha({ j, jugador, onCerrar }: { j: AnalisisJugador
                     <span className="text-[14px] font-semibold text-[var(--color-ink)]">goles de sus tiros</span>
                   </div>
                   <p className="-mt-1 text-[13px] text-[var(--color-text-muted)]">
-                    {j.tiro.normal == null
-                      ? "Aún no hay partidos suficientes para saber su acierto de siempre."
-                      : `${j.tiro.tono === "bueno" ? "Mejor que" : j.tiro.tono === "malo" ? "Peor que" : "Como"} de costumbre: suele marcar ${textoDeCadaDiez(j.tiro.normal)}.`}{" "}
+                    {j.tiro.normal != null &&
+                      (j.tiro.conHistorial
+                        ? `${j.tiro.tono === "bueno" ? "Mejor que" : j.tiro.tono === "malo" ? "Peor que" : "Como"} de costumbre: con tiros así suele marcar ${textoDeCadaDiez(j.tiro.normal)}.`
+                        : `${j.tiro.tono === "bueno" ? "Mejor que" : j.tiro.tono === "malo" ? "Peor que" : "Como"} lo que suele entrar al equipo con tiros así: ${textoDeCadaDiez(j.tiro.normal)}.`)}{" "}
                     {j.tiro.certeza && <ChipCerteza certeza={j.tiro.certeza} />}
                   </p>
                   <ul>
@@ -255,12 +256,12 @@ export function PanelJugadorFicha({ j, jugador, onCerrar }: { j: AnalisisJugador
                           {nombreVia(v.via)} <span className="stat-number ml-1 text-[16px]">{v.goles}/{v.tiros}</span>
                         </span>
                         <span className="text-right text-[12px]" style={{ color: v.tono === "igual" ? "var(--color-text-muted)" : COLOR_TONO[v.tono] }}>
-                          desde ahí suele entrar {textoDeCadaDiez(v.normal)}
+                          {v.conHistorial ? `suele ${textoDeCadaDiez(v.normal)}` : `frente a lo que suele entrar al equipo desde ahí: ${textoDeCadaDiez(v.normal)}`}
                         </span>
                       </li>
                     ))}
                   </ul>
-                  {j.tiro.golesMenosXg != null && <p className="text-[13px] text-[var(--color-ink)]">{textoAciertoJugador(j.tiro.golesMenosXg)}.</p>}
+                  <p className="text-[13px] text-[var(--color-ink)]">{textoAciertoJugador(j.tiro.golesMasQueSuele, j.tiro.conHistorial)}.</p>
                   {j.tiro.zonas.tiros > 0 && (
                     <>
                       <p className="text-[13px] text-[var(--color-text-muted)]">Dónde entran sus tiros a puerta: este partido frente a lo que suele marcar en cada zona (de cada 10).</p>

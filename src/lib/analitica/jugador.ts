@@ -20,7 +20,9 @@ const K_ZONA_JUGADOR = 6;
 const PARTIDOS_TENDENCIA = 5;
 
 export type ClaveSaldo = "tiro" | "robos" | "perdidas" | "fallos" | "porteria";
-export type ViaJugador = { via: ViaAtaque | "7m"; goles: number; tiros: number; normal: number; tono: TonoComparacion };
+/** Una vía de tiro: `normal` es lo que suele marcar ÉL con ese tipo de tiro
+ * (el mismo listón que su saldo); sin historial, lo del equipo. */
+export type ViaJugador = { via: ViaAtaque | "7m"; goles: number; tiros: number; normal: number; conHistorial: boolean; tono: TonoComparacion };
 export type PuntoTendencia = { partidoId: string; rival: string; fecha: string; goles: number; tiros: number; evitados: number | null; actual: boolean };
 
 export type AnalisisJugador = {
@@ -29,7 +31,7 @@ export type AnalisisJugador = {
   fila: FilaImpacto;
   /** Tiempo jugado (mm:ss y por partes) o por qué no se sabe. */
   tiempo: Metrica<TiempoJugado>;
-  /** Desglose del saldo en goles (suma = fila.impacto). */
+  /** Desglose del saldo en goles enteros (suma = redondear(fila.impacto)). */
   saldo: { clave: ClaveSaldo; goles: number }[];
   tiro: {
     goles: number;
@@ -38,8 +40,10 @@ export type AnalisisJugador = {
     tono: TonoComparacion;
     certeza: Certeza | null;
     vias: ViaJugador[];
-    /** Goles − lo que suelen dar esos tiros (juego abierto). */
-    golesMenosXg: number | null;
+    /** Goles − lo que suele marcar con esos tiros: la misma cifra (entera) que la fila "Su tiro" del saldo. */
+    golesMasQueSuele: number;
+    /** ¿Tiene tiros en otros partidos? Si no, se compara con lo del equipo. */
+    conHistorial: boolean;
     zonas: MapaPorteria;
     siete: { goles: number; tiros: number } | null;
   };
@@ -67,7 +71,6 @@ export function analizarJugador(
 
   // ── Tiro: por vía (frente a lo que suele entrar desde ahí), goles − xG, zonas y 7 m.
   const tiros = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && suyo(e));
-  const juego = tiros.filter((e) => !e.es_penalti);
   const porVia = new Map<ViaAtaque | "7m", EventosRow[]>();
   for (const e of tiros) {
     const v = tipoLanzamiento(e);
@@ -76,11 +79,9 @@ export function analizarJugador(
   }
   const vias: ViaJugador[] = [...porVia].map(([via, es]) => {
     const goles = es.filter((e) => e.resultado === "gol").length;
-    const normal = m.xg[via];
-    return { via, goles, tiros: es.length, normal, tono: comparacion(deCadaDiez(goles / es.length), deCadaDiez(normal), true).tono };
+    const { normal, conHistorial } = fila.esperadoPorVia[via] ?? { normal: m.xg[via], conHistorial: false };
+    return { via, goles, tiros: es.length, normal, conHistorial, tono: comparacion(deCadaDiez(goles / es.length), deCadaDiez(normal), true).tono };
   });
-  const xg = juego.reduce((s, e) => s + m.xg[tipoLanzamiento(e)], 0);
-  const golesJuego = juego.filter((e) => e.resultado === "gol").length;
   const otrosSuyos = eventosOtros.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && suyo(e) && aPuertaJuego(e));
   const zonas = mapa(
     tiros.filter(aPuertaJuego),
@@ -109,16 +110,21 @@ export function analizarJugador(
       }
     : null;
 
-  // ── Saldo, el mismo que su tarjeta, desglosado.
+  // ── Saldo, el mismo que su tarjeta, desglosado en goles enteros: cada
+  // fila se redondea y "su tiro" se lleva el resto, para que sumen lo mismo
+  // que la tarjeta (y la frase del tiro diga la misma cifra que su fila).
   const normalTiro = fila.normalAcierto;
+  const otrasFilas = (
+    [
+      ["robos", fila.saldo.robos],
+      ["perdidas", fila.saldo.perdidas],
+      ["fallos", fila.saldo.fallos],
+    ] as const
+  ).flatMap(([clave, g]) => (g == null ? [] : [{ clave, goles: redondear(g) }]));
+  const golesMasQueSuele = redondear(fila.impacto) - otrasFilas.reduce((s, x) => s + x.goles, 0);
   const saldo: AnalisisJugador["saldo"] = porteroFila
-    ? [{ clave: "porteria", goles: porteroFila.evitados }]
-    : [
-        { clave: "tiro", goles: fila.impacto + (fila.trasPerdidas?.gol ?? 0) + (fila.trasFallos?.contra ?? 0) - (fila.trasRobos?.gol ?? 0) },
-        { clave: "robos", goles: fila.trasRobos?.gol ?? 0 },
-        { clave: "perdidas", goles: -(fila.trasPerdidas?.gol ?? 0) },
-        { clave: "fallos", goles: -(fila.trasFallos?.contra ?? 0) },
-      ];
+    ? [{ clave: "porteria", goles: redondear(porteroFila.evitados) }]
+    : [{ clave: "tiro", goles: golesMasQueSuele }, ...otrasFilas];
 
   // ── Balón: sus acciones con su consecuencia.
   const c = f.consecuencias.disponible ? f.consecuencias.valor : null;
@@ -149,6 +155,10 @@ export function analizarJugador(
     .map((p) => {
       const es = normalizarEventos(contexto.eventosPorPartido.get(p.id) ?? []);
       const t = es.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && suyo(e));
+      // Ojo (fuga leve, aceptada): m.psxgRival se ajusta con todos los partidos
+      // menos el de hoy, así que incluye ESTE partido anterior; sus goles
+      // evitados salen algo más cerca de 0 que con un modelo sin él. Solo afecta
+      // a las barras de tendencia, no al saldo de hoy.
       const ev = porteroFila ? golesEvitados(es, m.psxgRival).find((x) => x.porteroId === jugadorId) : undefined;
       return {
         partidoId: p.id,
@@ -185,7 +195,8 @@ export function analizarJugador(
       tono: fila.tono,
       certeza: fila.certeza,
       vias,
-      golesMenosXg: juego.length > 0 ? golesJuego - xg : null,
+      golesMasQueSuele,
+      conHistorial: fila.conHistorial,
       zonas,
       siete: siete.length > 0 ? { goles: siete.filter((e) => e.resultado === "gol").length, tiros: siete.length } : null,
     },
@@ -265,18 +276,20 @@ export function fraseConSin(c: ConSin): string {
 
 export const ETIQUETA_SALDO: Record<ClaveSaldo, string> = {
   tiro: "Su tiro",
-  robos: "Sus robos",
-  perdidas: "Sus pérdidas",
-  fallos: "Sus fallos",
+  robos: "Sus robos (frente a lo normal)",
+  perdidas: "Sus pérdidas (frente a lo normal)",
+  fallos: "Contras tras sus fallos (más de lo normal)",
   porteria: "Sus paradas",
 };
 
-/** Goles − lo que suelen dar esos tiros, en tercera persona y sin decimales. */
-export function textoAciertoJugador(golesMenosXg: number): string {
-  const r = redondear(golesMenosXg);
-  if (r > 0) return `Marcó ${goles(r)} más de lo que suelen dar esos tiros`;
-  if (r < 0) return `Marcó ${goles(-r)} menos de lo que suelen dar esos tiros: le faltó acierto, no ocasiones`;
-  return "Marcó lo que suelen dar esos tiros";
+/** Goles − lo que suele marcar con esos tiros (ya entero: la cifra de su fila
+ * del saldo), en tercera persona. Sin historial, lo que suele marcar el equipo. */
+export function textoAciertoJugador(golesMasQueSuele: number, conHistorial: boolean): string {
+  const r = redondear(golesMasQueSuele);
+  const liston = conHistorial ? "lo que suele" : "lo que suele marcar el equipo";
+  if (r > 0) return `Marcó ${goles(r)} más de ${liston} con esos tiros`;
+  if (r < 0) return `Marcó ${goles(-r)} menos de ${liston} con esos tiros`;
+  return `Marcó ${liston} con esos tiros`;
 }
 
 export const nombreVia = (v: ViaAtaque | "7m") => (v === "7m" ? "7 metros" : VIA_FICHA[v].nombre);

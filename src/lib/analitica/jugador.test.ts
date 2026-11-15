@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { EventosRow, PartidosRow } from "@/types/database";
+import { K_PRIOR } from "./constantes";
 import { analizarFicha } from "./ficha";
 import { ev, partidoFixture, tiro } from "./fixtures";
-import { analizarJugador, fraseConSin, fraseTendencia, titularJugador, type PuntoTendencia } from "./jugador";
+import { analizarJugador, fraseConSin, fraseTendencia, textoAciertoJugador, titularJugador, type PuntoTendencia } from "./jugador";
+import { redondear } from "./textos";
+import { estimarTasa } from "./xg";
 
 const punto = (goles: number, tiros: number, actual = false, evitados: number | null = null): PuntoTendencia => ({
   partidoId: `p${goles}${tiros}`, rival: "R", fecha: "2026-10-01", goles, tiros, evitados, actual,
@@ -34,29 +37,76 @@ describe("panel del jugador", () => {
     evsHoy.push(ev({ tipo: "perdida", equipo_origen: "propio", resultado: null, segundo: 160 + i * 300, jugador_id: "jon" }));
     evsHoy.push(tiro("rival", i < 3 ? "gol" : "parado", { segundo: 166 + i * 300, jugador_id: "unai", zona: 5 }));
   }
+  // Ander no ha tirado nunca antes: su referencia es la del equipo.
+  evsHoy.push(tiro("propio", "gol", { segundo: 2000, jugador_id: "ander", origen: "pivote" }), tiro("propio", "fuera", { segundo: 2100, jugador_id: "ander", origen: "pivote" }));
   const contexto = { partidos: [anterior, hoy], eventosPorPartido: new Map([["ant", evsAnt], ["hoy", evsHoy]]) };
   const f = analizarFicha(hoy, evsHoy, contexto);
   const j = analizarJugador(f, "jon", hoy, evsHoy, contexto)!;
+  const fila = (clave: string) => j.saldo.find((x) => x.clave === clave)!.goles;
 
-  it("saldo desglosado que suma lo de su tarjeta", () => {
-    const suma = j.saldo.reduce((s, x) => s + x.goles, 0);
-    expect(suma).toBeCloseTo(j.fila.impacto);
-    expect(j.saldo.find((x) => x.clave === "perdidas")!.goles).toBe(-3);
+  it("un solo listón de tiro por lanzamiento: su acierto en ese tipo en otros partidos, encogido al del equipo", () => {
+    const esperado = estimarTasa(4, 10, f.modelos.xg.exterior, K_PRIOR);
+    expect(j.tiro.vias).toEqual([expect.objectContaining({ via: "exterior", goles: 6, tiros: 6, conHistorial: true })]);
+    expect(j.tiro.vias[0].normal).toBeCloseTo(esperado);
+    expect(j.fila.normalAcierto).toBeCloseTo(esperado);
+    expect(j.fila.saldo.tiro).toBeCloseTo(6 - 6 * esperado);
+    // La frase sale de la misma cifra que la fila "Su tiro".
+    expect(j.tiro.golesMasQueSuele).toBe(fila("tiro"));
+    expect(textoAciertoJugador(j.tiro.golesMasQueSuele, true)).toBe(`Marcó ${fila("tiro")} goles más de lo que suele con esos tiros`);
+  });
+
+  it("pérdidas frente a lo normal por pérdida (no todas las que acabaron en gol)", () => {
+    // 6 pérdidas, 3 acabaron en gol; lo normal (sin temporada) es la referencia fija de 5 de cada 10.
+    expect(f.consecuencias.disponible && f.consecuencias.valor.normales.perdidas.valor).toBeCloseTo(0.5);
+    expect(j.fila.saldo.perdidas).toBeCloseTo(6 * 0.5 - 3);
+    expect(fila("perdidas")).toBe(0);
+  });
+
+  it("las filas del saldo son enteras y suman el saldo de su tarjeta", () => {
+    for (const x of j.saldo) expect(Number.isInteger(x.goles)).toBe(true);
+    expect(j.saldo.reduce((s, x) => s + x.goles, 0)).toBe(redondear(j.fila.impacto));
+    expect(j.fila.impacto).toBeCloseTo(
+      j.fila.saldo.tiro + (j.fila.saldo.robos ?? 0) + (j.fila.saldo.perdidas ?? 0) + (j.fila.saldo.fallos ?? 0),
+    );
+  });
+
+  it("sin partidos anteriores, su listón es el del equipo y se dice así", () => {
+    const a = analizarJugador(f, "ander", hoy, evsHoy, contexto)!;
+    expect(a.tiro.conHistorial).toBe(false);
+    expect(a.tiro.vias[0]).toMatchObject({ via: "pivote", conHistorial: false });
+    expect(a.tiro.vias[0].normal).toBeCloseTo(f.modelos.xg.pivote);
+    expect(a.fila.normalAcierto).toBeCloseTo(f.modelos.xg.pivote);
+    expect(textoAciertoJugador(1, false)).toBe("Marcó 1 gol más de lo que suele marcar el equipo con esos tiros");
   });
 
   it("tendencia con este partido al final y titular en palabras", () => {
     expect(j.tendencia.map((p) => [p.rival, p.goles, p.tiros, p.actual])).toEqual([["Ademar", 4, 10, false], ["Rival", 6, 6, true]]);
     expect(titularJugador(j)).toBe("Su mejor partido en tiro: 6 de 6; sus 6 pérdidas costaron 3 goles a la contra");
     expect(j.balon.perdidas).toHaveLength(6);
-    expect(j.tiro.vias).toEqual([expect.objectContaining({ via: "exterior", goles: 6, tiros: 6 })]);
   });
 });
 
 describe("acierto del jugador en palabras", () => {
-  it("en tercera persona y sin decimales", async () => {
-    const { textoAciertoJugador } = await import("./jugador");
-    expect(textoAciertoJugador(-2.6)).toBe("Marcó 3 goles menos de lo que suelen dar esos tiros: le faltó acierto, no ocasiones");
-    expect(textoAciertoJugador(1.2)).toBe("Marcó 1 gol más de lo que suelen dar esos tiros");
-    expect(textoAciertoJugador(0.3)).toBe("Marcó lo que suelen dar esos tiros");
+  it("en tercera persona, sin decimales y sin sacar conclusiones que no da el dato", () => {
+    expect(textoAciertoJugador(-3, true)).toBe("Marcó 3 goles menos de lo que suele con esos tiros");
+    expect(textoAciertoJugador(1, true)).toBe("Marcó 1 gol más de lo que suele con esos tiros");
+    expect(textoAciertoJugador(0, true)).toBe("Marcó lo que suele con esos tiros");
+  });
+});
+
+describe("portero o jugador de campo", () => {
+  it("un jugador de campo con un tiro rival apuntado a su nombre por error no pasa a ser portero", () => {
+    const evs = [
+      tiro("propio", "gol", { segundo: 100, jugador_id: "jon", origen: "lat_izq" }),
+      tiro("propio", "parado", { segundo: 200, jugador_id: "jon", origen: "lat_izq" }),
+      ev({ tipo: "perdida", equipo_origen: "propio", resultado: null, segundo: 300, jugador_id: "jon" }),
+      tiro("rival", "parado", { segundo: 320, jugador_id: "jon", zona: 5 }),
+      tiro("rival", "gol", { segundo: 400, jugador_id: "mikel", zona: 1 }),
+      tiro("rival", "parado", { segundo: 500, jugador_id: "mikel", zona: 2 }),
+    ];
+    const p = partidoFixture();
+    const f = analizarFicha(p, evs, { partidos: [p], eventosPorPartido: new Map([["p1", evs]]) });
+    expect(f.jugadores.find((x) => x.jugadorId === "jon")!.portero).toBeNull();
+    expect(f.jugadores.find((x) => x.jugadorId === "mikel")!.portero).not.toBeNull();
   });
 });

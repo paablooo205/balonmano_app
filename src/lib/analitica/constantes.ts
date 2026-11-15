@@ -148,8 +148,6 @@ export const REFERENCIA_CONSECUENCIAS = {
 } as const;
 /** Tiros a puerta mínimos en una zona para colorearla frente a lo normal. */
 export const MIN_TIROS_ZONA = 2;
-/** Tiros mínimos de un jugador en otros partidos para tener "su normal". */
-export const MIN_TIROS_NORMAL_JUGADOR = 8;
 /** "Racha de pérdidas" en el resumen del marcador: al menos estas pérdidas que
  * acabaron en gol del rival dentro de la ventana (segundos desde la primera). */
 export const RACHA_PERDIDAS_MIN = 3;

@@ -104,14 +104,18 @@ function Tarjeta({
             {f.goles === 1 ? "gol" : "goles"} de {f.tiros} {f.tiros === 1 ? "tiro" : "tiros"}
           </span>
           {f.tiros > 0 &&
-            (f.normalAcierto == null ? (
-              <span className="text-[11px] text-[var(--color-text-faint)]">aún sin su normal</span>
-            ) : (
+            f.normalAcierto != null && (
               <>
-                <ChipTono tono={f.tono}>{f.tono === "igual" ? "como siempre" : `su normal: ${deCadaDiez(f.normalAcierto)} de cada 10`}</ChipTono>
+                <ChipTono tono={f.tono}>
+                  {f.tono === "igual"
+                    ? f.conHistorial
+                      ? "como suele"
+                      : "como suele el equipo"
+                    : `${f.conHistorial ? "suele" : "el equipo suele"} ${deCadaDiez(f.normalAcierto)} de cada 10`}
+                </ChipTono>
                 {f.certeza && <ChipCerteza certeza={f.certeza} />}
               </>
-            ))}
+            )}
         </div>
       )}
 

@@ -4,11 +4,11 @@ import type { EventosRow } from "@/types/database";
 import { certeza, type Certeza } from "./claves";
 import type { AnalisisConsecuencias, ResumenAccion } from "./consecuencias";
 import { exclusionesDeJugador } from "./consecuencias";
-import { MIN_TIROS_NORMAL_JUGADOR, MIN_TIROS_ZONA, XG_REFERENCIA } from "./constantes";
+import { K_PRIOR, MIN_TIROS_ZONA, XG_REFERENCIA } from "./constantes";
 import type { AnalisisPartido } from "./index";
 import { comparacion, deCadaDiez, type TonoComparacion } from "./textos";
 import type { Metrica } from "./tipos";
-import { estimarTasa, type ModeloPsxg } from "./xg";
+import { estimarTasa, tipoLanzamiento, type ModeloPsxg, type TipoLanzamiento } from "./xg";
 
 export type CeldaZona = {
   zona: number;
@@ -123,12 +123,23 @@ export function porteriasFicha(eventos: EventosRow[], a: AnalisisPartido, evento
 
 /* ── Jugadores ─────────────────────────────────────────────────────────── */
 
+/** Lo que suele marcar un jugador con un tipo de tiro: su acierto en ese
+ * tipo en los demás partidos, encogido hacia el del equipo (sin historial,
+ * es el del equipo). */
+export type EsperadoTiro = { normal: number; conHistorial: boolean };
+
 export type FilaImpacto = {
   jugadorId: string;
   goles: number;
   tiros: number;
-  /** Su acierto en los demás partidos (null si no llega a MIN_TIROS_NORMAL_JUGADOR tiros). */
+  /** Lo que suele marcar con ESTOS tiros (media de lo esperado de cada uno; null sin tiros). */
   normalAcierto: number | null;
+  /** ¿Tiene tiros en otros partidos? Si no, su listón es el del equipo. */
+  conHistorial: boolean;
+  /** Lo esperado por tipo de tiro (el mismo listón que el saldo). */
+  esperadoPorVia: Partial<Record<TipoLanzamiento, EsperadoTiro>>;
+  /** Desglose del saldo, sin redondear (null: no se puede comparar con lo normal). */
+  saldo: { tiro: number; robos: number | null; perdidas: number | null; fallos: number | null };
   tono: TonoComparacion;
   certeza: Certeza | null;
   perdidas: number;
@@ -140,11 +151,27 @@ export type FilaImpacto = {
   exclusiones: number;
   masMenos: Metrica<number>;
   portero: (FilaPortero & { trasParadas: ResumenAccion | null }) | null;
-  /** Saldo en goles: goles por encima de su acierto normal (o el del equipo)
-   * + goles tras sus robos − goles suyos tras sus pérdidas − contras tras
-   * sus fallos. Porteros: goles parados de más. Ordena la lista. */
+  /** Saldo en goles, todo frente a lo normal: goles − lo que suele marcar con
+   * esos tiros + goles tras sus robos por encima de lo normal − goles tras sus
+   * pérdidas por encima de lo normal − contras tras sus fallos por encima de
+   * lo normal. Porteros: goles parados de más. Ordena la lista. */
   impacto: number;
 };
+
+/** Un portero, por mayoría: más tiros rivales apuntados a su nombre que
+ * acciones propias (un tiro rival mal apuntado no convierte a un lateral). */
+function esPorteroPorEventos(eventos: EventosRow[], id: string): boolean {
+  let rival = 0;
+  let propias = 0;
+  for (const e of eventos) {
+    if (e.jugador_id !== id) continue;
+    if (e.tipo === "tiro" && e.equipo_origen === "rival") rival++;
+    else propias++;
+  }
+  return rival > propias;
+}
+
+const utiles = (r: ResumenAccion | null) => (r ? r.total - r.sinDato : 0);
 
 const fila = (b: { porJugador: (ResumenAccion & { jugadorId: string | null })[] } | null, id: string): ResumenAccion | null => {
   if (!b) return null;
@@ -164,28 +191,48 @@ export function impactoJugadores(
   const c = consecuencias.disponible ? consecuencias.valor : null;
   const deEquipo = (e: EventosRow, id: string) => e.jugador_id === id;
 
-  const todosTiros = eventosOtros.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio");
-  const aciertoEquipo = todosTiros.length > 0 ? todosTiros.filter((e) => e.resultado === "gol").length / todosTiros.length : 0.5;
+  const xg = a.modelos.xg;
   const filas = [...ids].map((id): FilaImpacto => {
     const tiros = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && deEquipo(e, id));
     const goles = tiros.filter((e) => e.resultado === "gol").length;
     const otros = eventosOtros.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && deEquipo(e, id));
-    const normalAcierto = otros.length >= MIN_TIROS_NORMAL_JUGADOR ? otros.filter((e) => e.resultado === "gol").length / otros.length : null;
-    const v = normalAcierto != null && tiros.length > 0 ? valorar(goles, tiros.length, normalAcierto) : { tono: "igual" as const, certeza: null };
+    // Un único listón por tiro: su acierto en ese tipo en los demás partidos,
+    // encogido al del equipo (K_PRIOR tiros de peso). Sin historial, el del equipo.
+    const esperadoPorVia: FilaImpacto["esperadoPorVia"] = {};
+    const esperado = (via: TipoLanzamiento): EsperadoTiro => {
+      const ya = esperadoPorVia[via];
+      if (ya) return ya;
+      const suyos = otros.filter((e) => tipoLanzamiento(e) === via);
+      const r = { normal: estimarTasa(suyos.filter((e) => e.resultado === "gol").length, suyos.length, xg[via], K_PRIOR), conHistorial: suyos.length > 0 };
+      esperadoPorVia[via] = r;
+      return r;
+    };
+    const sumaEsperada = tiros.reduce((s, e) => s + esperado(tipoLanzamiento(e)).normal, 0);
+    const normalAcierto = tiros.length > 0 ? sumaEsperada / tiros.length : null;
+    const v = normalAcierto != null ? valorar(goles, tiros.length, normalAcierto) : { tono: "igual" as const, certeza: null };
     const pm = a.pista.disponible ? a.pista.valor.plusMinus.find((p) => p.jugadorId === id) : undefined;
-    const portero = porteros.find((p) => p.porteroId === id);
+    const portero = esPorteroPorEventos(eventos, id) ? porteros.find((p) => p.porteroId === id) : undefined;
     const trasPerdidas = fila(c?.perdidas ?? null, id);
     const trasRobos = fila(c?.robos ?? null, id);
     const trasFallos = fila(c?.fallos ?? null, id);
-    const impacto = portero
-      ? portero.evitados
-      : goles - tiros.length * (normalAcierto ?? aciertoEquipo) + (trasRobos?.gol ?? 0) - (trasPerdidas?.gol ?? 0) - (trasFallos?.contra ?? 0);
+    // Pérdidas, robos y fallos: frente a lo normal por acción de la temporada.
+    // Los fallos solo cargan las contras de más (el tiro ya cuenta en "su tiro").
+    const saldo: FilaImpacto["saldo"] = {
+      tiro: goles - sumaEsperada,
+      robos: c ? (trasRobos?.gol ?? 0) - utiles(trasRobos) * c.normales.robos.valor : null,
+      perdidas: c && !c.notas.perdidas ? utiles(trasPerdidas) * c.normales.perdidas.valor - (trasPerdidas?.gol ?? 0) : null,
+      fallos: c && !c.notas.fallos ? utiles(trasFallos) * c.normales.fallosContra.valor - (trasFallos?.contra ?? 0) : null,
+    };
+    const impacto = portero ? portero.evitados : saldo.tiro + (saldo.robos ?? 0) + (saldo.perdidas ?? 0) + (saldo.fallos ?? 0);
     return {
       jugadorId: id,
       impacto,
       goles,
       tiros: tiros.length,
       normalAcierto,
+      conHistorial: otros.length > 0,
+      esperadoPorVia,
+      saldo,
       ...v,
       perdidas: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio" && deEquipo(e, id)).length,
       robos: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "rival" && deEquipo(e, id)).length,
