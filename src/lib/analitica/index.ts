@@ -75,9 +75,20 @@ function metricasBase(partido: PartidosRow, eventos: EventosRow[], modelos: Mode
 
 const netosNumericas = (n: Metrica<ResumenNumericas>): Metrica<number> => (n.disponible ? n.valor.golesNetosSobreIgualdad : n);
 
+/** `hastaSegundo`: analizar un partido en curso hasta ese segundo (spec 2a §7).
+ * Quien llama debe pasar solo los eventos hasta `hastaSegundo`: analizarPartido no los filtra. */
+export type OpcionesAnalisis = { hastaSegundo?: number };
+
 /** Análisis completo de un partido (spec §7). `contexto` = partidos y eventos
- * del equipo; el partido analizado se excluye de modelos y referencias. */
-export function analizarPartido(partido: PartidosRow, eventosPartido: EventosRow[], contexto: ContextoTemporada): AnalisisPartido {
+ * del equipo; el partido analizado se excluye de modelos y referencias.
+ * Con `opciones.hastaSegundo` (partido en curso) lo medido por reloj se recorta a ese
+ * segundo y las referencias de partido completo se escalan por la fracción jugada. */
+export function analizarPartido(
+  partido: PartidosRow,
+  eventosPartido: EventosRow[],
+  contexto: ContextoTemporada,
+  opciones: OpcionesAnalisis = {},
+): AnalisisPartido {
   const eventos = normalizarEventos(eventosPartido);
   const otros = contexto.partidos.filter((p) => p.id !== partido.id);
   const eventosOtros = otros.map((p) => ({ partido: p, eventos: normalizarEventos(contexto.eventosPorPartido.get(p.id) ?? []) }));
@@ -89,8 +100,20 @@ export function analizarPartido(partido: PartidosRow, eventosPartido: EventosRow
   };
 
   const base = metricasBase(partido, eventos, modelos);
-  const { calidad, posesiones, xg, porteros } = base;
-  const duracionTotalSeg = partido.duracion_parte_min * 2 * 60;
+  const { calidad, xg, porteros } = base;
+  const duracionCompletaSeg = partido.duracion_parte_min * 2 * 60;
+  // En curso: todo lo que depende del reloj se mide sobre lo jugado.
+  const duracionTotalSeg =
+    opciones.hastaSegundo == null ? duracionCompletaSeg : Math.max(0, Math.min(opciones.hastaSegundo, duracionCompletaSeg));
+  /** Fracción jugada: escala las referencias "por partido completo". */
+  const escala = duracionCompletaSeg > 0 ? duracionTotalSeg / duracionCompletaSeg : 1;
+  // El ritmo es por tiempo: en curso se mide sobre lo jugado (duración en minutos por parte).
+  const posesiones: ResumenPosesiones =
+    duracionTotalSeg === duracionCompletaSeg
+      ? base.posesiones
+      : duracionTotalSeg === 0
+        ? { ...resumirPosesiones(eventos, 0, calidad), ritmo: noDisponible<number>("Aún no se ha jugado tiempo") }
+        : resumirPosesiones(eventos, duracionTotalSeg / 120, calidad);
   const jsonb = partido.estadisticas.eventos ?? [];
 
   const pista: AnalisisPartido["pista"] =
@@ -111,7 +134,7 @@ export function analizarPartido(partido: PartidosRow, eventosPartido: EventosRow
         })()
       : noDisponible(calidad.tienePista ? SIN_SEGUNDO : "En este partido no se registraron los cambios");
 
-  const { numericas } = base;
+  const numericas = duracionTotalSeg === duracionCompletaSeg ? base.numericas : resumirNumericas(eventos, duracionTotalSeg, calidad);
   const conTiempo = calidad.tieneSegundo;
 
   // Referencias: los mismos cálculos sobre los demás partidos (con los mismos modelos).
@@ -136,24 +159,33 @@ export function analizarPartido(partido: PartidosRow, eventosPartido: EventosRow
   const { golesFavor, golesContra, posesionesPropias } = posesiones.conteo;
   const factor = (clave: Factor["clave"], goles: Metrica<number>): Factor => ({ clave, etiqueta: ETIQUETAS_FACTOR[clave], goles });
   const factoresLista: Factor[] = [
-    factor("acierto", xg.juegoAbierto.tiros > 0 ? disponible(xg.juegoAbierto.golesMenosXg - referencias.golesMenosXgJuego.valor) : noDisponible("Sin tiros en juego abierto")),
+    factor(
+      "acierto",
+      xg.juegoAbierto.tiros > 0 ? disponible(xg.juegoAbierto.golesMenosXg - referencias.golesMenosXgJuego.valor * escala) : noDisponible("Sin tiros en juego abierto"),
+    ),
     factor(
       "perdidas",
       posesiones.pctPerdidas.disponible
         ? disponible((referencias.pctPerdidas.valor - posesiones.pctPerdidas.valor) * posesionesPropias * referencias.eficienciaAtaque.valor)
         : noDisponible("Sin posesiones nuestras registradas"),
     ),
-    factor("porteria", base.tirosAPuertaRival > 0 ? disponible(base.evitados - referencias.golesEvitados.valor) : noDisponible("Sin tiros a puerta del rival con zona")),
+    factor(
+      "porteria",
+      base.tirosAPuertaRival > 0 ? disponible(base.evitados - referencias.golesEvitados.valor * escala) : noDisponible("Sin tiros a puerta del rival con zona"),
+    ),
     factor(
       "numericas",
       (() => {
         const netos = netosNumericas(numericas);
-        return netos.disponible ? disponible(netos.valor - referencias.golesNetosNumericas.valor) : netos;
+        return netos.disponible ? disponible(netos.valor - referencias.golesNetosNumericas.valor * escala) : netos;
       })(),
     ),
-    factor("sieteMetros", xg.sieteMetros.tiros > 0 ? disponible(xg.sieteMetros.golesMenosXg - referencias.golesMenosXg7m.valor) : noDisponible("Sin 7 metros")),
+    factor(
+      "sieteMetros",
+      xg.sieteMetros.tiros > 0 ? disponible(xg.sieteMetros.golesMenosXg - referencias.golesMenosXg7m.valor * escala) : noDisponible("Sin 7 metros"),
+    ),
   ];
-  const factores = descomponer(golesFavor - golesContra, referencias.diferencialGoles.valor, factoresLista);
+  const factores = descomponer(golesFavor - golesContra, referencias.diferencialGoles.valor * escala, factoresLista);
 
   return {
     calidad,

@@ -47,6 +47,15 @@ describe("efectoTiemposMuertos", () => {
       tiro("propio", "gol", { segundo: 1100 }), tiro("propio", "gol", { segundo: 1200 }), tiro("rival", "gol", { segundo: 1250 }),
       tiro("propio", "gol", { segundo: 1400 }), // fuera de la ventana (> 1300)
     ];
-    expect(efectoTiemposMuertos(evs)).toEqual([{ equipo: "propio", segundo: 1000, antes: -2, despues: 1 }]);
+    expect(efectoTiemposMuertos(evs)).toEqual([
+      {
+        equipo: "propio",
+        segundo: 1000,
+        antes: -2,
+        despues: 1,
+        golesAntes: { favor: 0, contra: 2 },
+        golesDespues: { favor: 2, contra: 1 },
+      },
+    ]);
   });
 });

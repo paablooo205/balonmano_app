@@ -21,13 +21,21 @@ type EventoInsert = Database["public"]["Tables"]["eventos"]["Insert"];
  * Paginado: un equipo supera las 1000 filas que PostgREST devuelve por
  * respuesta en ~10 partidos. */
 export async function cargarEventosEquipo(equipoId: string): Promise<EventosRow[]> {
+  return (await cargarEventosEquipoConEstado(equipoId)).eventos;
+}
+
+/** Como `cargarEventosEquipo`, pero dice si de verdad se cargaron: `cargados`
+ * es false si falló la red y no había caché (una lista vacía entonces no
+ * significa "sin acciones"). */
+export async function cargarEventosEquipoConEstado(equipoId: string): Promise<{ eventos: EventosRow[]; cargados: boolean }> {
   const { data } = await traerTodo<EventosRow>((desde, hasta) =>
     supabase.from("eventos").select("*").eq("equipo_id", equipoId).order("id").range(desde, hasta),
   );
-  const base = data ?? (await leerCache<EventosRow>("eventos", equipoId)) ?? [];
+  const cache = data ? null : await leerCache<EventosRow>("eventos", equipoId);
+  const base = data ?? cache ?? [];
   if (data) void guardarCache("eventos", equipoId, data);
   const cola = await obtenerCola();
-  return normalizarEventos(aplicarPendientes("eventos", base, cola));
+  return { eventos: normalizarEventos(aplicarPendientes("eventos", base, cola)), cargados: data != null || cache != null };
 }
 
 /** Indexa una lista de eventos por partido_id, para pintar/leer por partido sin volver a consultar. */
