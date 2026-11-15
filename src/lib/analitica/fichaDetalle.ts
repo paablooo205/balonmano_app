@@ -140,6 +140,10 @@ export type FilaImpacto = {
   exclusiones: number;
   masMenos: Metrica<number>;
   portero: (FilaPortero & { trasParadas: ResumenAccion | null }) | null;
+  /** Saldo en goles: goles por encima de su acierto normal (o el del equipo)
+   * + goles tras sus robos − goles suyos tras sus pérdidas − contras tras
+   * sus fallos. Porteros: goles parados de más. Ordena la lista. */
+  impacto: number;
 };
 
 const fila = (b: { porJugador: (ResumenAccion & { jugadorId: string | null })[] } | null, id: string): ResumenAccion | null => {
@@ -160,6 +164,8 @@ export function impactoJugadores(
   const c = consecuencias.disponible ? consecuencias.valor : null;
   const deEquipo = (e: EventosRow, id: string) => e.jugador_id === id;
 
+  const todosTiros = eventosOtros.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio");
+  const aciertoEquipo = todosTiros.length > 0 ? todosTiros.filter((e) => e.resultado === "gol").length / todosTiros.length : 0.5;
   const filas = [...ids].map((id): FilaImpacto => {
     const tiros = eventos.filter((e) => e.tipo === "tiro" && e.equipo_origen === "propio" && deEquipo(e, id));
     const goles = tiros.filter((e) => e.resultado === "gol").length;
@@ -168,17 +174,24 @@ export function impactoJugadores(
     const v = normalAcierto != null && tiros.length > 0 ? valorar(goles, tiros.length, normalAcierto) : { tono: "igual" as const, certeza: null };
     const pm = a.pista.disponible ? a.pista.valor.plusMinus.find((p) => p.jugadorId === id) : undefined;
     const portero = porteros.find((p) => p.porteroId === id);
+    const trasPerdidas = fila(c?.perdidas ?? null, id);
+    const trasRobos = fila(c?.robos ?? null, id);
+    const trasFallos = fila(c?.fallos ?? null, id);
+    const impacto = portero
+      ? portero.evitados
+      : goles - tiros.length * (normalAcierto ?? aciertoEquipo) + (trasRobos?.gol ?? 0) - (trasPerdidas?.gol ?? 0) - (trasFallos?.contra ?? 0);
     return {
       jugadorId: id,
+      impacto,
       goles,
       tiros: tiros.length,
       normalAcierto,
       ...v,
       perdidas: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio" && deEquipo(e, id)).length,
       robos: eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "rival" && deEquipo(e, id)).length,
-      trasPerdidas: fila(c?.perdidas ?? null, id),
-      trasRobos: fila(c?.robos ?? null, id),
-      trasFallos: fila(c?.fallos ?? null, id),
+      trasPerdidas,
+      trasRobos,
+      trasFallos,
       exclusiones: c
         ? exclusionesDeJugador(c.exclusiones, id)
         : eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && e.oficial == null && deEquipo(e, id)).length,
@@ -186,7 +199,7 @@ export function impactoJugadores(
       portero: portero ? { ...portero, trasParadas: fila(c?.paradas ?? null, id) } : null,
     };
   });
-  // Jugadores de campo por goles y participación; los porteros al final.
-  const peso = (f: FilaImpacto) => f.goles * 100 + f.tiros + f.perdidas + f.robos;
-  return filas.sort((x, y) => Number(!!x.portero) - Number(!!y.portero) || peso(y) - peso(x));
+  // Por saldo; a igualdad, por participación.
+  const peso = (f: FilaImpacto) => f.tiros + f.perdidas + f.robos;
+  return filas.sort((x, y) => y.impacto - x.impacto || peso(y) - peso(x));
 }

@@ -30,8 +30,7 @@ const Vacio = ({ children }: { children: ReactNode }) => <p className="py-2 text
 /** "Desarrollo del partido": cómo se movió la probabilidad de ganar y por qué
  * (parciales, sequías, tiempos muertos). Pura pintura del motor. */
 export function SeccionDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }) {
-  const { probabilidad, parciales, sequias, efectoTiemposMuertos, duracionTotalSeg, titular } = desarrollo;
-  const maxMin = duracionTotalSeg / 60;
+  const { probabilidad, duracionTotalSeg, titular } = desarrollo;
 
   return (
     <section aria-labelledby="ficha-desarrollo">
@@ -56,87 +55,97 @@ export function SeccionDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha 
           <SinDatos>Probabilidad de ganar: {probabilidad.motivo.toLowerCase()}.</SinDatos>
         )}
 
-        <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--color-border)] pt-4 md:grid-cols-2 xl:grid-cols-3">
-          <Bloque titulo="Parciales">
-            {!parciales.disponible ? (
-              <Vacio>{parciales.motivo}</Vacio>
-            ) : parciales.valor.length === 0 ? (
-              <Vacio>Nadie hizo 3 goles seguidos</Vacio>
-            ) : (
-              <ul>
-                {parciales.valor.map((p) => {
-                  const t = textoParcial(p, maxMin);
-                  return (
-                    <Fila key={`${p.equipo}-${p.inicioSeg}`} cifra={t.marcador} tono={p.equipo === "propio" ? "bueno" : "malo"}>
-                      <span className="font-semibold text-[var(--color-ink)]">{p.equipo === "propio" ? "Nuestro" : "Suyo"}</span> · {t.tramo}
-                      {t.contexto && <> · {t.contexto}</>}
-                    </Fila>
-                  );
-                })}
-              </ul>
-            )}
-          </Bloque>
-
-          <Bloque titulo="Sequías (5 min o más sin marcar)">
-            {!sequias.disponible ? (
-              <Vacio>{sequias.motivo}</Vacio>
-            ) : sequias.valor.length === 0 ? (
-              <Vacio>Ningún equipo estuvo 5 minutos sin marcar</Vacio>
-            ) : (
-              <ul>
-                {[...sequias.valor]
-                  .sort((a, b) => a.inicioSeg - b.inicioSeg)
-                  .map((s) => {
-                    const t = textoSequia(s, maxMin);
-                    return (
-                      <Fila key={`${s.equipo}-${s.inicioSeg}`} cifra={t.cifra} tono={s.equipo === "propio" ? "malo" : "bueno"}>
-                        <span className="font-semibold text-[var(--color-ink)]">{s.equipo === "propio" ? "Nosotros" : "Ellos"}</span> sin marcar ·{" "}
-                        {t.tramo}
-                      </Fila>
-                    );
-                  })}
-              </ul>
-            )}
-          </Bloque>
-
-          <Bloque titulo="Efecto de cada tiempo muerto">
-            {!efectoTiemposMuertos.disponible ? (
-              <Vacio>{efectoTiemposMuertos.motivo}</Vacio>
-            ) : efectoTiemposMuertos.valor.length === 0 ? (
-              <Vacio>No hubo tiempos muertos</Vacio>
-            ) : (
-              <ul>
-                {efectoTiemposMuertos.valor.map((tm) => {
-                  const t = textoTiempoMuerto(tm);
-                  return (
-                    <li
-                      key={`${tm.equipo}-${tm.segundo}`}
-                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--color-border)] py-2 last:border-b-0"
-                    >
-                      <span className="min-w-0 text-[13px] text-[var(--color-text-muted)]">
-                        <span className="font-semibold text-[var(--color-ink)]">{t.quien}</span> · {t.minuto}
-                      </span>
-                      <span className="flex items-center gap-2">
-                        <span className="text-[13px] text-[var(--color-text-muted)]">
-                          <span className="sr-only">5 minutos antes </span>
-                          <span className="stat-number text-[17px] text-[var(--color-ink)]">{t.antes}</span>
-                          <span aria-hidden className="mx-1">→</span>
-                          <span className="sr-only">5 minutos después </span>
-                          <span className="stat-number text-[17px] text-[var(--color-ink)]">{t.despues}</span>
-                        </span>
-                        <ChipTono tono={t.tono}>{t.veredicto}</ChipTono>
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-            {efectoTiemposMuertos.disponible && efectoTiemposMuertos.valor.length > 0 && (
-              <p className="text-[11px] text-[var(--color-text-muted)]">Parcial de los 5 minutos antes → 5 minutos después.</p>
-            )}
-          </Bloque>
-        </div>
+        <ListasDesarrollo desarrollo={desarrollo} />
       </div>
     </section>
+  );
+}
+
+
+/** Parciales, sequías y efecto de cada tiempo muerto (sirve también a "¿Cómo fue el partido?"). */
+export function ListasDesarrollo({ desarrollo }: { desarrollo: DesarrolloFicha }) {
+  const { parciales, sequias, efectoTiemposMuertos, duracionTotalSeg } = desarrollo;
+  const maxMin = duracionTotalSeg / 60;
+  return (
+    <div className="grid grid-cols-1 gap-x-8 gap-y-5 border-t border-[var(--color-border)] pt-4 md:grid-cols-2 xl:grid-cols-3">
+      <Bloque titulo="Parciales">
+        {!parciales.disponible ? (
+          <Vacio>{parciales.motivo}</Vacio>
+        ) : parciales.valor.length === 0 ? (
+          <Vacio>Nadie hizo 3 goles seguidos</Vacio>
+        ) : (
+          <ul>
+            {parciales.valor.map((p) => {
+              const t = textoParcial(p, maxMin);
+              return (
+                <Fila key={`${p.equipo}-${p.inicioSeg}`} cifra={t.marcador} tono={p.equipo === "propio" ? "bueno" : "malo"}>
+                  <span className="font-semibold text-[var(--color-ink)]">{p.equipo === "propio" ? "Nuestro" : "Suyo"}</span> · {t.tramo}
+                  {t.contexto && <> · {t.contexto}</>}
+                </Fila>
+              );
+            })}
+          </ul>
+        )}
+      </Bloque>
+
+      <Bloque titulo="Sequías (5 min o más sin marcar)">
+        {!sequias.disponible ? (
+          <Vacio>{sequias.motivo}</Vacio>
+        ) : sequias.valor.length === 0 ? (
+          <Vacio>Ningún equipo estuvo 5 minutos sin marcar</Vacio>
+        ) : (
+          <ul>
+            {[...sequias.valor]
+              .sort((a, b) => a.inicioSeg - b.inicioSeg)
+              .map((s) => {
+                const t = textoSequia(s, maxMin);
+                return (
+                  <Fila key={`${s.equipo}-${s.inicioSeg}`} cifra={t.cifra} tono={s.equipo === "propio" ? "malo" : "bueno"}>
+                    <span className="font-semibold text-[var(--color-ink)]">{s.equipo === "propio" ? "Nosotros" : "Ellos"}</span> sin marcar ·{" "}
+                    {t.tramo}
+                  </Fila>
+                );
+              })}
+          </ul>
+        )}
+      </Bloque>
+
+      <Bloque titulo="Efecto de cada tiempo muerto">
+        {!efectoTiemposMuertos.disponible ? (
+          <Vacio>{efectoTiemposMuertos.motivo}</Vacio>
+        ) : efectoTiemposMuertos.valor.length === 0 ? (
+          <Vacio>No hubo tiempos muertos</Vacio>
+        ) : (
+          <ul>
+            {efectoTiemposMuertos.valor.map((tm) => {
+              const t = textoTiempoMuerto(tm);
+              return (
+                <li
+                  key={`${tm.equipo}-${tm.segundo}`}
+                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-[var(--color-border)] py-2 last:border-b-0"
+                >
+                  <span className="min-w-0 text-[13px] text-[var(--color-text-muted)]">
+                    <span className="font-semibold text-[var(--color-ink)]">{t.quien}</span> · {t.minuto}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-[13px] text-[var(--color-text-muted)]">
+                      <span className="sr-only">5 minutos antes </span>
+                      <span className="stat-number text-[17px] text-[var(--color-ink)]">{t.antes}</span>
+                      <span aria-hidden className="mx-1">→</span>
+                      <span className="sr-only">5 minutos después </span>
+                      <span className="stat-number text-[17px] text-[var(--color-ink)]">{t.despues}</span>
+                    </span>
+                    <ChipTono tono={t.tono}>{t.veredicto}</ChipTono>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {efectoTiemposMuertos.disponible && efectoTiemposMuertos.valor.length > 0 && (
+          <p className="text-[11px] text-[var(--color-text-muted)]">Parcial de los 5 minutos antes → 5 minutos después.</p>
+        )}
+      </Bloque>
+    </div>
   );
 }

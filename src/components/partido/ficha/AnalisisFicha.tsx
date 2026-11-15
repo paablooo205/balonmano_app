@@ -1,20 +1,24 @@
 import { useMemo } from "react";
 import { useContextoTemporada } from "@/hooks/useContextoTemporada";
+import { paraLaSemana, tresClaves } from "@/lib/analitica/conclusiones";
 import { analizarFicha } from "@/lib/analitica/ficha";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 import { ETIQUETA_SECCION } from "./estilo";
+import { nombresDe } from "./nombres";
 import { SeccionAtaque } from "./SeccionAtaque";
 import { SeccionConsecuencias } from "./SeccionConsecuencias";
-import { SeccionDesarrollo } from "./SeccionDesarrollo";
 import { SeccionJugadores } from "./SeccionJugadores";
-import { SeccionMarcador } from "./SeccionMarcador";
+import { SeccionPartido } from "./SeccionPartido";
 import { SeccionPorterias } from "./SeccionPorterias";
+import { SeccionResumen } from "./SeccionResumen";
 import { SeccionSanciones } from "./SeccionSanciones";
+import { SeccionSemana } from "./SeccionSemana";
 
-/** Secciones nuevas de la ficha (desarrollo, ataque, qué supuso cada acción,
- * porterías y jugadores). Solo en desarrollo por ahora: FichaTecnica las
- * carga con `import.meta.env.DEV` y, entonces, deja de pintar los gráficos
- * antiguos a los que sustituyen. */
+/** La ficha nueva, contada de arriba abajo: lo que hay que saber, cómo fue,
+ * cómo atacamos, qué supusieron las acciones, porterías, sanciones, quién
+ * marcó la diferencia y qué trabajar. Solo en desarrollo por ahora:
+ * FichaTecnica la carga con `import.meta.env.DEV` y deja de pintar los
+ * gráficos antiguos a los que sustituye. */
 export default function AnalisisFicha({
   partido,
   eventos,
@@ -27,25 +31,33 @@ export default function AnalisisFicha({
   onSeleccionarJugador: (j: JugadoresRow) => void;
 }) {
   const contexto = useContextoTemporada(partido.equipo_id, true);
+  // Todo el análisis se calcula una vez por partido/temporada.
   const analisis = useMemo(() => (contexto ? analizarFicha(partido, eventos, contexto) : null), [partido, eventos, contexto]);
+  const conclusiones = useMemo(() => {
+    if (!analisis) return null;
+    const nombres = nombresDe(jugadores);
+    const nombre = (id: string) => nombres.nombre(id);
+    return { claves: tresClaves(analisis, nombre), semana: paraLaSemana(analisis, nombre) };
+  }, [analisis, jugadores]);
 
-  if (!analisis) {
+  if (!analisis || !conclusiones) {
     return (
       <div aria-busy="true">
-        <div className={ETIQUETA_SECCION}>Desarrollo del partido</div>
-        <div className="card-surface p-4 text-[13px] text-[var(--color-text-muted)]">Cargando la temporada para comparar…</div>
+        <div className={ETIQUETA_SECCION}>Lo que hay que saber</div>
+        <div className="card-surface min-h-[320px] p-4 text-[13px] text-[var(--color-text-muted)]">Cargando la temporada para comparar…</div>
       </div>
     );
   }
   return (
-    <div className="flex flex-col gap-4">
-      <SeccionDesarrollo desarrollo={analisis.desarrollo} />
+    <div className="flex flex-col gap-6 md:gap-8">
+      <SeccionResumen golesFavor={analisis.golesFavor} golesContra={analisis.golesContra} factores={analisis.factores} claves={conclusiones.claves} />
+      <SeccionPartido desarrollo={analisis.desarrollo} marcador={analisis.marcador} />
       <SeccionAtaque ataque={analisis.ataque} jugadores={jugadores} />
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />
-      <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
-      <SeccionMarcador marcador={analisis.marcador} />
       <SeccionSanciones sanciones={analisis.sanciones} jugadores={jugadores} duracionSeg={analisis.desarrollo.duracionTotalSeg} />
+      <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
+      <SeccionSemana tareas={conclusiones.semana} />
     </div>
   );
 }

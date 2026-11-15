@@ -128,9 +128,9 @@ export function SeccionAtaque({ ataque, jugadores }: { ataque: AtaqueFicha; juga
   const cmpAcierto = acierto.disponible ? comparacion(redondear(acierto.valor.golesMenosXg), redondear(acierto.valor.normal), true) : null;
 
   return (
-    <section aria-labelledby="ficha-ataque">
-      <h2 id="ficha-ataque" className={ETIQUETA_SECCION}>
-        Ataque
+    <section aria-labelledby="ficha-ataque" className="scroll-mt-4">
+      <h2 id="ficha-ataque" tabIndex={-1} className={ETIQUETA_SECCION}>
+        ¿Cómo atacamos?
       </h2>
       <div className="card-surface flex flex-col gap-5 p-4 md:p-6">
         <p className={TITULAR}>

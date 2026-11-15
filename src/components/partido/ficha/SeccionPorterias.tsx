@@ -6,7 +6,6 @@ import {
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION, SUBTITULO, TITULAR } from "./estilo";
 import { nombresDe } from "./nombres";
-import { porteriaFicha } from "./porteriaFicha";
 import { ChipCerteza, ChipTono, SinCortarMarcadores, SinDatos } from "./Piezas";
 
 /** Fondo de una zona: verde/rojo según sea mejor/peor que lo normal en ESA
@@ -145,11 +144,11 @@ function Siete({ s, tipo }: { s: ResumenSiete | null; tipo: "propio" | "rival" }
  * normal de cada zona; porteros con goles parados de más. */
 export function SeccionPorterias({ porterias, jugadores }: { porterias: PorteriasFicha; jugadores: JugadoresRow[] }) {
   const nombres = nombresDe(jugadores);
-  const { nuestrosTiros, nuestraPorteria, porteros } = porterias;
+  const { nuestrosTiros, nuestraPorteria } = porterias;
   return (
-    <section aria-labelledby="ficha-porterias">
-      <h2 id="ficha-porterias" className={ETIQUETA_SECCION}>
-        Porterías
+    <section aria-labelledby="ficha-porterias" className="scroll-mt-4">
+      <h2 id="ficha-porterias" tabIndex={-1} className={ETIQUETA_SECCION}>
+        ¿Dónde tiramos y dónde nos tiraron?
       </h2>
       <div className="card-surface flex flex-col gap-5 p-4 md:p-6">
         <p className={TITULAR}>
@@ -169,38 +168,6 @@ export function SeccionPorterias({ porterias, jugadores }: { porterias: Porteria
           </div>
         </div>
 
-        {porteros.some((p) => p.porteroId && p.tirosAPuerta + p.sieteRecibidos > 0) && (
-          <div className="flex flex-col gap-2 border-t border-[var(--color-border)] pt-4">
-            <h3 className={SUBTITULO}>Porteros · goles parados frente a lo esperado por dónde les tiraron</h3>
-            <ul className="divide-y divide-[var(--color-border)]">
-              {porteros
-                .filter((p) => p.porteroId && p.tirosAPuerta + p.sieteRecibidos > 0)
-                .map((p) => {
-                  const t = porteriaFicha(p.evitados);
-                  return (
-                    <li key={p.porteroId} className="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-center gap-x-2.5 py-2.5">
-                      <span className="stat-number text-right text-[16px] text-[var(--color-text-muted)]">{nombres.dorsal(p.porteroId) ?? "–"}</span>
-                      <span className="min-w-0 text-[13px] leading-snug text-[var(--color-text-muted)]">
-                        <b className="font-semibold text-[var(--color-ink)]">{nombres.nombre(p.porteroId) || "Portero"}</b> · {p.paradas} de {p.tirosAPuerta}{" "}
-                        a puerta en juego
-                        {p.sieteRecibidos > 0 && (
-                          <span className="block">
-                            7 metros: paró {p.sieteParados} de {p.sieteRecibidos}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-right">
-                        <span className="stat-number block text-[24px] leading-none" style={{ color: t.tono === "igual" ? "var(--color-ink)" : COLOR_TONO[t.tono] }}>
-                          {t.valor}
-                        </span>
-                        <span className="text-[11px] text-[var(--color-text-muted)]">{t.linea}</span>
-                      </span>
-                    </li>
-                  );
-                })}
-            </ul>
-          </div>
-        )}
       </div>
     </section>
   );

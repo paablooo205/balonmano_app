@@ -170,7 +170,8 @@ export function FichaTecnica({
           <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} onSeleccionarJugador={setJugadorPanel} />
         </Suspense>
       )}
-      <InsightsCard insights={insights} />
+      {/* En local, "¿Dónde tiramos y dónde nos tiraron?" ya cuenta lo de las zonas. */}
+      {!nuevo && <InsightsCard insights={insights} />}
       {!nuevo && <LineaMarcador eventos={eventos} />}
 
       {/* En local, las secciones nuevas sustituyen a estos gráficos (en producción siguen igual). */}

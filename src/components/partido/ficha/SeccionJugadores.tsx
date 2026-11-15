@@ -1,6 +1,6 @@
 import { ChevronRight } from "lucide-react";
 import type { FilaImpacto } from "@/lib/analitica/fichaDetalle";
-import { conSigno, deCadaDiez, detalleDesenlace, lineaAccion, type TonoComparacion } from "@/lib/analitica/textos";
+import { conSigno, deCadaDiez, redondear, detalleDesenlace, lineaAccion, type TonoComparacion } from "@/lib/analitica/textos";
 import type { JugadoresRow } from "@/types/database";
 import { COLOR_TONO, ETIQUETA_SECCION } from "./estilo";
 import { nombresDe } from "./nombres";
@@ -49,8 +49,13 @@ function Tarjeta({ f, jugador, onSeleccionar }: { f: FilaImpacto; jugador: Jugad
     <>
       <div className="flex items-center gap-2">
         <span className="stat-number w-6 shrink-0 text-right text-[18px] text-[var(--color-text-muted)]">{jugador?.dorsal ?? "–"}</span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[var(--color-ink)]">{nombre}</span>
-        {p && <span className="rounded-full bg-[var(--color-card-hover)] px-2 py-0.5 text-[11px] font-bold text-[var(--color-text-muted)]">Portero</span>}
+        <span className="min-w-0 flex-1 text-[15px] font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--color-ink)]">{nombre}</span>
+        <span className="shrink-0 text-right text-[11px] font-semibold leading-none text-[var(--color-text-muted)]">
+          saldo{" "}
+          <span className="stat-number text-[18px]" style={{ color: redondear(f.impacto) === 0 ? "var(--color-text-muted)" : COLOR_TONO[f.impacto > 0 ? "bueno" : "malo"] }}>
+            {conSigno(f.impacto)}
+          </span>
+        </span>
         {jugador && <ChevronRight size={18} aria-hidden className="shrink-0 text-[var(--color-text-faint)] transition-transform group-hover:translate-x-0.5" />}
       </div>
 
@@ -138,14 +143,14 @@ export function SeccionJugadores({
   const visibles = filas.filter((f) => nombres.jugador(f.jugadorId));
   if (visibles.length === 0) return null;
   return (
-    <section aria-labelledby="ficha-jugadores">
-      <h2 id="ficha-jugadores" className={ETIQUETA_SECCION}>
-        Jugadores
+    <section aria-labelledby="ficha-jugadores" className="scroll-mt-4">
+      <h2 id="ficha-jugadores" tabIndex={-1} className={ETIQUETA_SECCION}>
+        ¿Quién marcó la diferencia?
       </h2>
       <div className="card-surface flex flex-col gap-3 p-3 md:p-5">
         <p className="px-1 text-[13px] leading-snug text-[var(--color-text-muted)]">
-          Lo que hizo cada uno y lo que supuso: goles frente a su acierto de siempre, pérdidas que acabaron en gol suyo, robos que acabaron en gol
-          nuestro. Toca una tarjeta para ver su ficha.
+          Ordenados por su saldo en goles: lo que marcó por encima de su acierto de siempre, más los goles tras sus robos, menos los goles
+          suyos tras sus pérdidas y las contras tras sus fallos (porteros: goles parados de más). Toca una tarjeta para ver su ficha.
         </p>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {visibles.map((f) => (

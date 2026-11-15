@@ -226,9 +226,9 @@ function SieteMetros({ siete, normales, nombres }: { siete: Metrica<SieteEnlazad
 export function SeccionConsecuencias({ consecuencias, jugadores }: { consecuencias: Metrica<AnalisisConsecuencias>; jugadores: JugadoresRow[] }) {
   const nombres = nombresDe(jugadores);
   return (
-    <section aria-labelledby="ficha-consecuencias">
-      <h2 id="ficha-consecuencias" className={ETIQUETA_SECCION}>
-        Qué supuso cada acción
+    <section aria-labelledby="ficha-consecuencias" className="scroll-mt-4">
+      <h2 id="ficha-consecuencias" tabIndex={-1} className={ETIQUETA_SECCION}>
+        ¿Qué nos dieron y qué nos costaron las acciones?
       </h2>
       <div className="card-surface flex flex-col gap-5 p-4 md:p-6">
         {!consecuencias.disponible ? (

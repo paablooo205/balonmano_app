@@ -22,14 +22,14 @@ export function descomponer(real: number, referenciaDiferencial: number, factore
 
 /** Frase con el factor dominante cuando va en el mismo sentido que el
  * resultado ("Ganamos … desde la portería") o como "pese a" cuando no. */
-const FRASE: Record<ClaveFactor, { positivo: string; negativo: string }> = {
+export const FRASE_FACTOR: Record<ClaveFactor, { positivo: string; negativo: string }> = {
   acierto: { positivo: "con acierto de cara a portería", negativo: "por falta de acierto" },
   perdidas: { positivo: "cuidando el balón", negativo: "por las pérdidas" },
   porteria: { positivo: "desde la portería", negativo: "por la portería" },
   numericas: { positivo: "aprovechando las situaciones numéricas", negativo: "en inferioridad" },
   sieteMetros: { positivo: "acertando desde los 7 metros", negativo: "por los 7 metros fallados" },
 };
-const PESE_A: Record<ClaveFactor, { positivo: string; negativo: string }> = {
+export const PESE_A_FACTOR: Record<ClaveFactor, { positivo: string; negativo: string }> = {
   acierto: { positivo: "un buen acierto", negativo: "la falta de acierto" },
   perdidas: { positivo: "cuidar el balón", negativo: "las pérdidas" },
   porteria: { positivo: "una buena portería", negativo: "la portería" },
@@ -53,5 +53,5 @@ export function titular(golesFavor: number, golesContra: number, d: Descomposici
   const detalle = `${fmt(Math.abs(valor))} goles ${valor > 0 ? "a favor" : "en contra"} frente a lo habitual`;
   if (golesFavor === golesContra) return `${base}; lo que más pesó: ${ETIQUETAS_FACTOR[top.clave].toLowerCase()} (${detalle})`;
   const coincide = (golesFavor > golesContra) === valor > 0;
-  return coincide ? `${base} ${FRASE[top.clave][signo]}: ${detalle}` : `${base} pese a ${PESE_A[top.clave][signo]}: ${detalle}`;
+  return coincide ? `${base} ${FRASE_FACTOR[top.clave][signo]}: ${detalle}` : `${base} pese a ${PESE_A_FACTOR[top.clave][signo]}: ${detalle}`;
 }

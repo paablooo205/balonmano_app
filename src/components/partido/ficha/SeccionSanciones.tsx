@@ -153,9 +153,9 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
 export function SeccionSanciones({ sanciones: r, jugadores, duracionSeg }: { sanciones: ResumenSanciones; jugadores: JugadoresRow[]; duracionSeg: number }) {
   const nombres = nombresDe(jugadores);
   return (
-    <section aria-labelledby="ficha-sanciones">
-      <h2 id="ficha-sanciones" className={ETIQUETA_SECCION}>
-        Sanciones: quién, cuándo y qué costaron
+    <section aria-labelledby="ficha-sanciones" className="scroll-mt-4">
+      <h2 id="ficha-sanciones" tabIndex={-1} className={ETIQUETA_SECCION}>
+        ¿Qué nos costaron las sanciones?
       </h2>
       <div className="card-surface flex flex-col gap-4 p-4 md:p-6">
         <p className={TITULAR}>
