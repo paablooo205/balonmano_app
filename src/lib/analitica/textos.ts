@@ -301,14 +301,14 @@ export function titularConsecuencias(
   const coste = c.perdidas.gol;
   const ganancia = c.robos.gol + c.paradas.gol;
   if (coste === 0 && ganancia === 0) return "Ninguna pérdida, robo ni parada acabó en gol";
-  if (ganancia > coste) {
-    return coste === 0
-      ? `Robos y paradas nos dieron ${nGoles(ganancia)}; ninguna pérdida nos costó gol`
-      : `Robos y paradas nos dieron ${nGoles(ganancia)}; las pérdidas nos costaron ${coste}`;
-  }
   const top = c.perdidas.porJugador[0];
   const quien = top?.jugadorId ? nombre(top.jugadorId) : "";
-  if (top?.jugadorId && quien && top.gol >= 2 && top.gol * 2 >= coste) return `Las pérdidas nos costaron ${nGoles(coste)}; ${top.gol} de ${quien}`;
+  const pesa = !!(top?.jugadorId && quien && top.gol >= 2 && top.gol * 2 >= coste);
+  if (ganancia > coste) {
+    if (coste === 0) return `Robos y paradas nos dieron ${nGoles(ganancia)}; ninguna pérdida nos costó gol`;
+    return `Robos y paradas nos dieron ${nGoles(ganancia)}; las pérdidas nos costaron ${coste}${pesa ? ` (${top.gol} de ${quien})` : ""}`;
+  }
+  if (pesa) return `Las pérdidas nos costaron ${nGoles(coste)}; ${top.gol} de ${quien}`;
   if (ganancia > 0) return `Las pérdidas nos costaron ${nGoles(coste)}; robos y paradas nos dieron ${ganancia}`;
   return `Las pérdidas nos costaron ${nGoles(coste)}`;
 }

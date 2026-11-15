@@ -10,7 +10,7 @@ describe("textos de qué supuso cada acción", () => {
     const perdidas = { ...r(8, 4, 3), porJugador: [{ jugadorId: "jon", gol: 3 }, { jugadorId: "ander", gol: 1 }] };
     expect(titularConsecuencias({ perdidas, robos: r(3, 1, 1), paradas: r(9, 2, 1) }, nombre)).toBe("Las pérdidas nos costaron 4 goles; 3 de Jon");
     expect(titularConsecuencias({ perdidas, robos: r(5, 4, 3), paradas: r(9, 3, 1) }, nombre)).toBe(
-      "Robos y paradas nos dieron 7 goles; las pérdidas nos costaron 4",
+      "Robos y paradas nos dieron 7 goles; las pérdidas nos costaron 4 (3 de Jon)",
     );
     expect(titularConsecuencias({ perdidas: { ...r(2, 0, 0), porJugador: [] }, robos: r(0, 0, 0), paradas: r(0, 0, 0) }, nombre)).toBe(
       "Ninguna pérdida, robo ni parada acabó en gol",

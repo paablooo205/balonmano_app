@@ -4,18 +4,25 @@ import { analizarFicha } from "@/lib/analitica/ficha";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
 import { ETIQUETA_SECCION } from "./estilo";
 import { SeccionAtaque } from "./SeccionAtaque";
+import { SeccionConsecuencias } from "./SeccionConsecuencias";
 import { SeccionDesarrollo } from "./SeccionDesarrollo";
+import { SeccionJugadores } from "./SeccionJugadores";
+import { SeccionPorterias } from "./SeccionPorterias";
 
-/** Secciones nuevas de la ficha ("Desarrollo del partido" y "Ataque"). Solo
- * en desarrollo por ahora: FichaTecnica las carga con `import.meta.env.DEV`. */
+/** Secciones nuevas de la ficha (desarrollo, ataque, qué supuso cada acción,
+ * porterías y jugadores). Solo en desarrollo por ahora: FichaTecnica las
+ * carga con `import.meta.env.DEV` y, entonces, deja de pintar los gráficos
+ * antiguos a los que sustituyen. */
 export default function AnalisisFicha({
   partido,
   eventos,
   jugadores,
+  onSeleccionarJugador,
 }: {
   partido: PartidosRow;
   eventos: EventosRow[];
   jugadores: JugadoresRow[];
+  onSeleccionarJugador: (j: JugadoresRow) => void;
 }) {
   const contexto = useContextoTemporada(partido.equipo_id, true);
   const analisis = useMemo(() => (contexto ? analizarFicha(partido, eventos, contexto) : null), [partido, eventos, contexto]);
@@ -32,6 +39,9 @@ export default function AnalisisFicha({
     <div className="flex flex-col gap-4">
       <SeccionDesarrollo desarrollo={analisis.desarrollo} />
       <SeccionAtaque ataque={analisis.ataque} jugadores={jugadores} />
+      <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
+      <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />
+      <SeccionJugadores filas={analisis.jugadores} jugadores={jugadores} onSeleccionar={onSeleccionarJugador} />
     </div>
   );
 }

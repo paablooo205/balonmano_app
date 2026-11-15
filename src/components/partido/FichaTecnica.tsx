@@ -46,6 +46,8 @@ export function FichaTecnica({
   onActualizado?: (partido: PartidosRow) => void;
   soloLectura?: boolean;
 }) {
+  /** Secciones nuevas (solo en local y fuera de la vista compartida). */
+  const nuevo = AnalisisFicha !== null && !soloLectura;
   const [jugadorPanel, setJugadorPanel] = useState<JugadoresRow | null>(null);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [compartiendo, setCompartiendo] = useState(false);
@@ -163,122 +165,127 @@ export function FichaTecnica({
           <Download size={16} /> {descargandoPdf ? "Generando..." : "Descargar PDF"}
         </Button>
       </div>
-      {AnalisisFicha && !soloLectura && (
+      {nuevo && AnalisisFicha && (
         <Suspense fallback={null}>
-          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} />
+          <AnalisisFicha partido={partido} eventos={eventos} jugadores={jugadores} onSeleccionarJugador={setJugadorPanel} />
         </Suspense>
       )}
       <InsightsCard insights={insights} />
       <LineaMarcador eventos={eventos} />
 
-      <div>
-        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Eficacia de tiro</div>
-        <div className="flex items-center justify-center gap-6 card-surface p-4">
-          <AnilloDonut
-            tamano={96}
-            segmentos={[
-              { label: "Gol", valor: desgloseJuego.gol, color: "var(--color-success)" },
-              { label: "Parado", valor: desgloseJuego.parado, color: "#3d8ad6" },
-              { label: "Fuera", valor: desgloseJuego.fuera, color: "var(--color-accent)" },
-              { label: "Poste", valor: desgloseJuego.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
-            ]}
-            centro={
-              pctJuego === null ? (
-                <div className="flex flex-col items-center leading-tight">
-                  <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
-                  <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center leading-none">
-                  <span className="stat-number text-lg text-[var(--color-ink)]">{pctJuego}%</span>
-                  <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
-                </div>
-              )
-            }
-          />
-          <AnilloDonut
-            tamano={96}
-            segmentos={[
-              { label: "Gol", valor: desglosePenalti.gol, color: "var(--color-success)" },
-              { label: "Parado", valor: desglosePenalti.parado, color: "#3d8ad6" },
-              { label: "Fuera", valor: desglosePenalti.fuera, color: "var(--color-accent)" },
-              { label: "Poste", valor: desglosePenalti.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
-            ]}
-            centro={
-              pctPenalti === null ? (
-                <div className="flex flex-col items-center leading-tight">
-                  <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
-                  <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center leading-none">
-                  <span className="stat-number text-sm text-[var(--color-ink)]">{pctPenalti}%</span>
-                  <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
-                </div>
-              )
-            }
-          />
-        </div>
-      </div>
+      {/* En local, las secciones nuevas sustituyen a estos gráficos (en producción siguen igual). */}
+      {!nuevo && (
+        <>
+          <div>
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Eficacia de tiro</div>
+            <div className="flex items-center justify-center gap-6 card-surface p-4">
+              <AnilloDonut
+                tamano={96}
+                segmentos={[
+                  { label: "Gol", valor: desgloseJuego.gol, color: "var(--color-success)" },
+                  { label: "Parado", valor: desgloseJuego.parado, color: "#3d8ad6" },
+                  { label: "Fuera", valor: desgloseJuego.fuera, color: "var(--color-accent)" },
+                  { label: "Poste", valor: desgloseJuego.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
+                ]}
+                centro={
+                  pctJuego === null ? (
+                    <div className="flex flex-col items-center leading-tight">
+                      <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
+                      <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center leading-none">
+                      <span className="stat-number text-lg text-[var(--color-ink)]">{pctJuego}%</span>
+                      <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">Juego abierto</span>
+                    </div>
+                  )
+                }
+              />
+              <AnilloDonut
+                tamano={96}
+                segmentos={[
+                  { label: "Gol", valor: desglosePenalti.gol, color: "var(--color-success)" },
+                  { label: "Parado", valor: desglosePenalti.parado, color: "#3d8ad6" },
+                  { label: "Fuera", valor: desglosePenalti.fuera, color: "var(--color-accent)" },
+                  { label: "Poste", valor: desglosePenalti.poste, color: "color-mix(in srgb, var(--color-accent) 55%, white)" },
+                ]}
+                centro={
+                  pctPenalti === null ? (
+                    <div className="flex flex-col items-center leading-tight">
+                      <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">Sin tiros</span>
+                      <span className="px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center leading-none">
+                      <span className="stat-number text-sm text-[var(--color-ink)]">{pctPenalti}%</span>
+                      <span className="mt-0.5 px-1 text-center text-[11px] uppercase leading-tight tracking-[0.02em] text-[var(--color-text-faint)]">7 metros</span>
+                    </div>
+                  )
+                }
+              />
+            </div>
+          </div>
 
-      <div className="card-surface p-4">
-        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Tiro propio</div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <BloqueTiro
-            titulo="Juego abierto"
-            detalle={eficaciaConDetalle(eventos, { soloPenalti: false })}
-            zonas={zonasJuego}
-            total={tirosJuego.length}
-            aciertosPorZona={golesZonasJuego}
-            etiquetaAcierto="goles"
-          />
-          <BloqueTiro
-            titulo="7 metros"
-            detalle={eficaciaConDetalle(eventos, { soloPenalti: true })}
-            zonas={zonasPenalti}
-            total={tirosPenalti.length}
-            aciertosPorZona={golesZonasPenalti}
-            etiquetaAcierto="goles"
-          />
-        </div>
-      </div>
+          <div className="card-surface p-4">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Tiro propio</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <BloqueTiro
+                titulo="Juego abierto"
+                detalle={eficaciaConDetalle(eventos, { soloPenalti: false })}
+                zonas={zonasJuego}
+                total={tirosJuego.length}
+                aciertosPorZona={golesZonasJuego}
+                etiquetaAcierto="goles"
+              />
+              <BloqueTiro
+                titulo="7 metros"
+                detalle={eficaciaConDetalle(eventos, { soloPenalti: true })}
+                zonas={zonasPenalti}
+                total={tirosPenalti.length}
+                aciertosPorZona={golesZonasPenalti}
+                etiquetaAcierto="goles"
+              />
+            </div>
+          </div>
 
-      <div className="card-surface p-4">
-        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Nuestra portería · tiros del rival</div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <BloqueTiro
-            titulo="Juego abierto"
-            detalle={porcentajeParadas(eventos, { soloPenalti: false })}
-            zonas={zonasRivalJuego}
-            total={tirosRivalJuego.length}
-            aciertosPorZona={paradasZonasRivalJuego}
-            etiquetaAcierto="paradas"
-          />
-          <BloqueTiro
-            titulo="7 metros"
-            detalle={porcentajeParadas(eventos, { soloPenalti: true })}
-            zonas={zonasRivalPenalti}
-            total={tirosRivalPenalti.length}
-            aciertosPorZona={paradasZonasRivalPenalti}
-            etiquetaAcierto="paradas"
-          />
-        </div>
-      </div>
+          <div className="card-surface p-4">
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Nuestra portería · tiros del rival</div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <BloqueTiro
+                titulo="Juego abierto"
+                detalle={porcentajeParadas(eventos, { soloPenalti: false })}
+                zonas={zonasRivalJuego}
+                total={tirosRivalJuego.length}
+                aciertosPorZona={paradasZonasRivalJuego}
+                etiquetaAcierto="paradas"
+              />
+              <BloqueTiro
+                titulo="7 metros"
+                detalle={porcentajeParadas(eventos, { soloPenalti: true })}
+                zonas={zonasRivalPenalti}
+                total={tirosRivalPenalti.length}
+                aciertosPorZona={paradasZonasRivalPenalti}
+                etiquetaAcierto="paradas"
+              />
+            </div>
+          </div>
 
-      <BarrasJugador jugadores={jugadores} eventos={eventos} onSeleccionar={setJugadorPanel} />
+          <BarrasJugador jugadores={jugadores} eventos={eventos} onSeleccionar={setJugadorPanel} />
 
-      <div>
-        <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Pérdidas y robos</div>
-        <div className="flex justify-center card-surface p-4">
-          <AnilloDonut
-            tamano={96}
-            segmentos={[
-              { label: "Robos", valor: robos(eventos), color: "var(--color-success)" },
-              { label: "Pérdidas", valor: perdidas(eventos), color: "var(--color-warning)" },
-            ]}
-          />
-        </div>
-      </div>
+          <div>
+            <div className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]">Pérdidas y robos</div>
+            <div className="flex justify-center card-surface p-4">
+              <AnilloDonut
+                tamano={96}
+                segmentos={[
+                  { label: "Robos", valor: robos(eventos), color: "var(--color-success)" },
+                  { label: "Pérdidas", valor: perdidas(eventos), color: "var(--color-warning)" },
+                ]}
+              />
+            </div>
+          </div>
+        </>
+      )}
 
       <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />
 
