@@ -19,6 +19,14 @@ describe("intervalosEnPista", () => {
       { inicio: 1120, fin: TOTAL },
     ]);
   });
+  it("el 2' de un oficial también se resta a quien lo cumple (está fuera de pista)", () => {
+    const jsonb = [toque("entra_pista", "a", null)];
+    const exclusion = ev({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 1000, oficial: 1 });
+    expect(intervalosEnPista(jsonb, [exclusion], TOTAL).get("a")).toEqual([
+      { inicio: 0, fin: 1000 },
+      { inicio: 1120, fin: TOTAL },
+    ]);
+  });
   it("sustituto de exclusión (entrada fechada al final de la exclusión) no está en pista antes", () => {
     const jsonb = [toque("entra_pista", "b", 1120, { cubre_exclusion: "x" })];
     expect(intervalosEnPista(jsonb, [], TOTAL).get("b")).toEqual([{ inicio: 1120, fin: TOTAL }]);

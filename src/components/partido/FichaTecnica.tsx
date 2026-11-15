@@ -29,6 +29,7 @@ export function FichaTecnica({
   jugadores,
   eventos,
   nombreEquipo,
+  cuerpoTecnico,
   onActualizado,
   soloLectura = false,
 }: {
@@ -36,6 +37,8 @@ export function FichaTecnica({
   jugadores: JugadoresRow[];
   eventos: EventosRow[];
   nombreEquipo: string;
+  /** Nombres de los oficiales (`equipos.cuerpo_tecnico`), para el detalle de sanciones. */
+  cuerpoTecnico?: string[] | null;
   onActualizado?: (partido: PartidosRow) => void;
   soloLectura?: boolean;
 }) {
@@ -268,7 +271,7 @@ export function FichaTecnica({
         </div>
       </div>
 
-      <MarcadorSanciones eventos={eventos} jugadores={jugadores} />
+      <MarcadorSanciones eventos={eventos} jugadores={jugadores} cuerpoTecnico={cuerpoTecnico} />
 
       {(partido.problemas_detectados || partido.acciones_siguiente_semana || partido.notas_adicionales) && (
         <div className="card-surface flex flex-col gap-3 p-4">

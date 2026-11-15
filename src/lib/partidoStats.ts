@@ -56,8 +56,58 @@ export function perdidas(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "perdida" && e.equipo_origen === "propio").length;
 }
 
+/** Sanción a un oficial del banquillo (0037_cuerpo_tecnico.sql): tarjeta sin
+ * jugador, o 2' que cumple en pista un jugador (`jugador_id`) sin ser suya.
+ * `!= null` a propósito: en filas de una base sin la columna, `oficial` es
+ * undefined. */
+export function esDeOficial(e: Pick<EventosRow, "oficial">): boolean {
+  return e.oficial != null;
+}
+
+/** Nombre del oficial `n` (1 o 2) del cuerpo técnico, o "Entrenador n" si
+ * no tiene (columna vacía o ausente). */
+export function nombreOficial(cuerpoTecnico: string[] | null | undefined, n: 1 | 2): string {
+  return cuerpoTecnico?.[n - 1]?.trim() || `Entrenador ${n}`;
+}
+
+/** Acciones PERSONALES de un jugador: todo lo suyo salvo los 2' de un
+ * oficial que cumple él (cuentan para el equipo — inferioridad, tiempo fuera
+ * de pista — pero no son sanción suya: ni su 3ª exclusión, ni sus
+ * estadísticas, ni su valoración). */
+export function accionesDeJugador(eventos: EventosRow[], jugadorId: string): EventosRow[] {
+  return eventos.filter((e) => e.jugador_id === jugadorId && !esDeOficial(e));
+}
+
+/** Jugadores descalificados en el partido: roja PERSONAL o 3 exclusiones
+ * PERSONALES (los 2' de un oficial que cumplan no cuentan, ver
+ * `accionesDeJugador`). No pueden volver a pista: el botón ataque-defensa
+ * nunca los mete. */
+export function jugadoresDescalificados(eventos: EventosRow[]): Set<string> {
+  const exclusionesPorJugador = new Map<string, number>();
+  const fuera = new Set<string>();
+  for (const e of eventos) {
+    if (!e.jugador_id || e.equipo_origen !== "propio" || esDeOficial(e)) continue;
+    if (e.tipo === "tarjeta" && e.color_tarjeta === "roja") fuera.add(e.jugador_id);
+    if (e.tipo === "exclusion") {
+      const n = (exclusionesPorJugador.get(e.jugador_id) ?? 0) + 1;
+      exclusionesPorJugador.set(e.jugador_id, n);
+      if (n >= 3) fuera.add(e.jugador_id);
+    }
+  }
+  return fuera;
+}
+
+/** 2' de los oficiales del banquillo (los cumpla quien los cumpla): no son
+ * de ningún jugador, pero sí del equipo — la fila "Total equipo" del PDF los
+ * suma para cuadrar con el bloque de sanciones. */
+export function exclusionesDeOficiales(eventos: EventosRow[]): number {
+  return eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && esDeOficial(e)).length;
+}
+
 /** Exclusiones de 2' NUESTRAS — las del rival (botón "2' rival", sin
- * jugador) van aparte y nunca suman aquí. */
+ * jugador) van aparte y nunca suman aquí. Cuenta de equipo: incluye las de
+ * los oficiales (el equipo juega con uno menos igual); para las de un
+ * jugador, filtrar antes con `accionesDeJugador`. */
 export function exclusiones(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio").length;
 }
@@ -69,6 +119,8 @@ export function esTiroRivalAPuerta(e: EventosRow): boolean {
   return e.tipo === "tiro" && e.equipo_origen === "rival" && (e.resultado === "gol" || e.resultado === "parado");
 }
 
+/** Cuenta de equipo (incluye las de los oficiales); por jugador, filtrar
+ * antes con `accionesDeJugador`. */
 export function tarjetas(eventos: EventosRow[]): number {
   return eventos.filter((e) => e.tipo === "tarjeta").length;
 }
@@ -100,6 +152,9 @@ export const ACCIONES_JSONB: { tipo: TipoEventoPartido; label: string; color: st
 const SUSTITUCIONES: { tipo: TipoEventoPartido; label: string }[] = [
   { tipo: "entra_pista", label: "Entra a pista" },
   { tipo: "sale_pista", label: "Sale de pista" },
+  // Marca de un "⇄" que solo cambió la fase; la cronología la pinta como
+  // "Pasa a defensa/ataque" (ver ContadoresEnVivo).
+  { tipo: "cambio_fase", label: "Cambio de fase" },
 ];
 
 export const ETIQUETAS_EVENTO_JSONB: Record<TipoEventoPartido, string> = Object.fromEntries(
@@ -346,13 +401,16 @@ export function segundoActual(c: CronometroPartido | undefined, duracionParteMin
 /** Duración de una exclusión, en segundos de reloj de partido. */
 export const DURACION_EXCLUSION_SEG = 120;
 
-export type ExclusionActiva = { eventoId: string; jugadorId: string | null; finSegundo: number; restante: number };
+/** `oficial`: 2' de un oficial del banquillo que cumple `jugadorId` (null si
+ * es del propio jugador). */
+export type ExclusionActiva = { eventoId: string; jugadorId: string | null; finSegundo: number; restante: number; oficial: 1 | 2 | null };
 
 /** Exclusiones de 2' que siguen cumpliéndose en `segundoAhora` (reloj de
  * partido: la cuenta corre con el reloj y se para con él, como el tiempo de
  * la exclusión en pista). Solo las que tienen `segundo` registrado — las
  * anteriores a ese campo no se pueden situar. Ordenadas por la que antes
- * termina. */
+ * termina. Incluye las de los oficiales (`oficial`): el equipo juega con uno
+ * menos igual, y el que la cumple está fuera de pista. */
 export function exclusionesActivas(
   eventos: EventosRow[],
   segundoAhora: number | null,
@@ -364,6 +422,7 @@ export function exclusionesActivas(
     .map((e) => ({
       eventoId: e.id,
       jugadorId: e.jugador_id,
+      oficial: e.oficial ?? null,
       finSegundo: e.segundo! + DURACION_EXCLUSION_SEG,
       restante: e.segundo! + DURACION_EXCLUSION_SEG - segundoAhora,
     }))
@@ -465,14 +524,20 @@ export function toquesPista(eventosJsonb: EventoPartido[]): EventoPartido[] {
  * `totalSeg` = todo lo jugado hasta ahora; `tramoSeg` = lo que lleva desde
  * su última entrada si sigue en pista (null si está en el banquillo). Para
  * las tarjetas del registro en vivo; mismo emparejamiento que
- * `minutosJugados`, pero en segundos y hasta el instante actual. */
+ * `minutosJugados`, pero en segundos y hasta el instante actual.
+ *
+ * `eventos` (tabla): `totalSeg` descuenta los 2' que el jugador cumple
+ * (suyos o de un oficial), ya cumplidos o en curso, igual que la analítica
+ * (`intervalosEnPista`): un excluido sigue "en pista" en el registro pero no
+ * juega. `tramoSeg` no descuenta nada: es solo lo que lleva desde que entró. */
 export function tiempoDePista(
   eventosJsonb: EventoPartido[],
   jugadorId: string,
   segundoAhora: number | null,
+  eventos: EventosRow[] = [],
 ): { totalSeg: number; tramoSeg: number | null } {
   const ahora = segundoAhora ?? 0;
-  let total = 0;
+  const tramos: { inicio: number; fin: number }[] = [];
   let entrada: number | null = null;
   const propios = toquesPista(eventosJsonb).filter((e) => e.jugador_id === jugadorId);
   if (propios[0]?.tipo === "sale_pista") entrada = 0;
@@ -481,12 +546,20 @@ export function tiempoDePista(
     if (e.tipo === "entra_pista") {
       if (entrada === null) entrada = t ?? 0;
     } else if (entrada !== null) {
-      total += Math.max(0, (t ?? entrada) - entrada);
+      tramos.push({ inicio: entrada, fin: Math.max(entrada, t ?? entrada) });
       entrada = null;
     }
   }
   const tramo = entrada !== null ? Math.max(0, ahora - entrada) : null;
-  return { totalSeg: total + (tramo ?? 0), tramoSeg: tramo };
+  if (entrada !== null) tramos.push({ inicio: entrada, fin: Math.max(entrada, ahora) });
+  let total = tramos.reduce((s, x) => s + (x.fin - x.inicio), 0);
+  for (const x of eventos) {
+    if (x.tipo !== "exclusion" || x.equipo_origen !== "propio" || x.jugador_id !== jugadorId || x.segundo == null) continue;
+    const ini = x.segundo;
+    const fin = Math.min(x.segundo + DURACION_EXCLUSION_SEG, ahora);
+    for (const t of tramos) total -= Math.max(0, Math.min(fin, t.fin) - Math.max(ini, t.inicio));
+  }
+  return { totalSeg: Math.max(0, total), tramoSeg: tramo };
 }
 
 /** Jugadores en pista ahora mismo: aquellos cuyo último toque de pista es una

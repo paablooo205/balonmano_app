@@ -4,12 +4,11 @@ import { normalizarEventos } from "@/lib/partidoStats";
 import {
   aplicarPendientes,
   encolarOperacion,
-  esErrorColumnaSegundo,
   esErrorDeRed,
   guardarCache,
   leerCache,
   obtenerCola,
-  sinColumnaSegundo,
+  sinColumnaAusente,
 } from "@/lib/offline/queue";
 import type { Database, EventosRow } from "@/types/database";
 
@@ -61,6 +60,7 @@ export async function registrarEvento(datos: EventoInsert): Promise<EventosRow> 
     color_tarjeta: datos.color_tarjeta ?? null,
     minuto: datos.minuto ?? null,
     segundo: datos.segundo ?? null,
+    oficial: datos.oficial ?? null,
     // Respeta el `creado_en` del estado local si viene (ContadoresEnVivo lo
     // pone al crear la fila): si no, la fila guardada difería unos ms de la
     // pintada y el orden de la cronología podía cambiar al recargar.
@@ -71,8 +71,14 @@ export async function registrarEvento(datos: EventoInsert): Promise<EventosRow> 
     return fila;
   }
   let { error, status } = await supabase.from("eventos").insert(fila);
-  if (error && esErrorColumnaSegundo(error)) {
-    ({ error, status } = await supabase.from("eventos").insert(sinColumnaSegundo(fila)));
+  // Base sin `segundo` (0035) u `oficial` (0037): se reintenta sin la
+  // columna que falte, para no perder nunca la acción (ver `sinColumnaAusente`).
+  let reducida: Record<string, unknown> = fila;
+  for (let intento = 0; error && intento < 2; intento++) {
+    const siguiente = sinColumnaAusente(reducida, error);
+    if (!siguiente) break;
+    reducida = siguiente;
+    ({ error, status } = await supabase.from("eventos").insert(reducida as EventoInsert));
   }
   if (error && esErrorDeRed(status)) {
     await encolarOperacion({ tabla: "eventos", tipo: "insert", rowId: fila.id, payload: fila });

@@ -16,6 +16,11 @@ export type EquiposRow = {
   /** Ruta de Storage (bucket "adjuntos") con las fichas oficiales de toda la
    * plantilla en un solo archivo. Ver 0016_fichas_oficiales_equipo.sql. */
   fichas_oficiales_url: string | null;
+  /** Nombres de los oficiales de banquillo, en orden (posición 1 y 2 = valor
+   * de `eventos.oficial`). Vacío: "Entrenador 1"/"Entrenador 2". Ver
+   * 0037_cuerpo_tecnico.sql. Puede faltar (undefined) en una base sin esa
+   * migración o en el equipo cacheado antiguo. */
+  cuerpo_tecnico: string[];
   created_at: string;
   updated_at: string;
 };
@@ -216,8 +221,13 @@ export type JugadoresRow = {
 /** Toques que siguen viviendo en `estadisticas.eventos` (jsonb) tras
  * 0017_eventos.sql — no son "contadores" con equivalente en la tabla
  * `eventos`: son matices (7m provocado/cometido) o estado ligado al
- * cronómetro (entra/sale de pista, para derivar minutos jugados). */
-export type TipoEventoPartido = "siete_provocado" | "siete_cometido" | "entra_pista" | "sale_pista";
+ * cronómetro (entra/sale de pista, para derivar minutos jugados).
+ * `cambio_fase`: marca de un "⇄" ataque-defensa que solo cambió la fase (sin
+ * entradas/salidas) — sin jugador, con `ataque_defensa` = fase a la que se
+ * pasa. Existe para que "Deshacer" lo revierta (sin ella, deshacía la acción
+ * anterior). No cuenta en nada de pista/tiempos/estadísticas (todo filtra
+ * por `entra_pista`/`sale_pista`). */
+export type TipoEventoPartido = "siete_provocado" | "siete_cometido" | "entra_pista" | "sale_pista" | "cambio_fase";
 
 export type EventoPartido = {
   id: UUID;
@@ -236,7 +246,22 @@ export type EventoPartido = {
    * jugador (sustituto del excluido). Su entrada se registra con el `segundo`
    * en que acaba la exclusión: hasta entonces espera en "Excluidos". */
   cubre_exclusion?: string;
+  /** Solo en entradas/salidas hechas con el botón de cambio ataque-defensa y
+   * en la marca `cambio_fase`: fase a la que se pasa con ese toque. */
+  ataque_defensa?: FaseAtaqueDefensa;
   creado_en: string;
+};
+
+export type FaseAtaqueDefensa = "ataque" | "defensa";
+
+/** Cambios ataque-defensa (opcional, ver spec 2026-11-07). Una alineación
+ * guardada por fase; `propuestas[f] = true` = la alineación `f` viene del
+ * partido anterior y aún no se ha confirmado en este. */
+export type EstadoAtaqueDefensa = {
+  activo: boolean;
+  fase: FaseAtaqueDefensa;
+  alineaciones: { ataque: string[] | null; defensa: string[] | null };
+  propuestas: { ataque: boolean; defensa: boolean };
 };
 
 /** Cronómetro del partido — acumula segundos de la parte en curso, para sobrevivir a recargas/offline. */
@@ -251,6 +276,7 @@ export type CronometroPartido = {
 export type EstadisticasPartido = {
   eventos?: EventoPartido[];
   cronometro?: CronometroPartido;
+  ataqueDefensa?: EstadoAtaqueDefensa;
 };
 
 export type PartidosRow = {
@@ -284,6 +310,8 @@ export type PartidosRow = {
 export type PartidoCompartidoPayload = {
   partido: PartidosRow;
   equipo_nombre: string;
+  /** Nombres de los oficiales (0037); falta si la función aún es la de 0031. */
+  cuerpo_tecnico?: string[] | null;
   eventos: EventosRow[];
   jugadores: JugadoresRow[];
 } | null;
@@ -329,6 +357,13 @@ export type EventosRow = {
    * (2ª parte con el offset de la 1ª: 1145 = 19:05). Null: histórico
    * anterior a esta columna (0035_eventos_segundo.sql) o reloj sin iniciar. */
   segundo: number | null;
+  /** Sanción a un oficial del banquillo (1 o 2, posición en
+   * `equipos.cuerpo_tecnico`); null en el resto. Solo tarjeta/exclusión
+   * propias: en una exclusión, `jugador_id` es quien la cumple en pista,
+   * pero no es sanción personal suya. Ver 0037_cuerpo_tecnico.sql. Puede
+   * faltar (undefined) en filas de una base sin esa migración o de la caché
+   * antigua: comparar siempre con `!= null` (ver `esDeOficial`). */
+  oficial: 1 | 2 | null;
   creado_en: string;
 };
 
@@ -402,7 +437,7 @@ type TableDef<
 export type Database = {
   public: {
     Tables: {
-      equipos: TableDef<EquiposRow, "id" | "fichas_oficiales_url" | "created_at" | "updated_at">;
+      equipos: TableDef<EquiposRow, "id" | "fichas_oficiales_url" | "cuerpo_tecnico" | "created_at" | "updated_at">;
       entrenadores: TableDef<EntrenadoresRow, "id" | "created_at" | "updated_at">;
       entrenadores_equipos: TableDef<EntrenadoresEquiposRow, "created_at">;
       invitaciones_equipo: TableDef<
@@ -547,6 +582,7 @@ export type Database = {
         | "color_tarjeta"
         | "minuto"
         | "segundo"
+        | "oficial"
         | "creado_en"
       >;
       multas_config: TableDef<MultasConfigRow, "id" | "activo" | "created_at">;

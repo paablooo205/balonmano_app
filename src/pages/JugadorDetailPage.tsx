@@ -15,6 +15,7 @@ import { descargarPdf } from "@/lib/pdf/descargarPdf";
 import { FichaJugadorTemporadaPdf } from "@/lib/pdf/FichaJugadorTemporadaPdf";
 import { cargarEscudoPdf } from "@/lib/pdf/escudoPdf";
 import {
+  accionesDeJugador,
   desgloseResultados,
   distribucionPorZona,
   eficaciaConDetalle,
@@ -87,7 +88,7 @@ export function JugadorDetailPage() {
   // tienen que salir también en su ficha.
   const partidosConParticipacion = new Set([
     ...asistencia.filter((a) => a.jugador_id === jugador.id && a.partido_id && a.presente).map((a) => a.partido_id!),
-    ...eventos.filter((e) => e.jugador_id === jugador.id && e.partido_id).map((e) => e.partido_id!),
+    ...accionesDeJugador(eventos, jugador.id).filter((e) => e.partido_id).map((e) => e.partido_id!),
   ]);
   const eventosPorPartido = agruparPorPartido(eventos);
   const partidosJugadosOrdenados = partidos
@@ -96,8 +97,9 @@ export function JugadorDetailPage() {
   const partidosJugados = partidosJugadosOrdenados.length;
 
   const idsPartidosJugados = new Set(partidosJugadosOrdenados.map((p) => p.id));
-  const eventosDelJugador = eventos.filter(
-    (e) => e.jugador_id === jugador.id && e.partido_id !== null && idsPartidosJugados.has(e.partido_id),
+  // Sin los 2' de un oficial que cumpla él: no son sanción suya.
+  const eventosDelJugador = accionesDeJugador(eventos, jugador.id).filter(
+    (e) => e.partido_id !== null && idsPartidosJugados.has(e.partido_id),
   );
 
   // Goles y demás: solo de los partidos que ahora cuentan como jugados.

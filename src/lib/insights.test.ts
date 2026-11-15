@@ -16,6 +16,7 @@ function tiro(overrides: Partial<EventosRow> & Pick<EventosRow, "resultado" | "z
     color_tarjeta: null,
     minuto: null,
     segundo: null,
+    oficial: null,
     creado_en: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };

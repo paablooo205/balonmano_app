@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { nombreOficial } from "@/lib/partidoStats";
 import type { EventosRow, JugadoresRow } from "@/types/database";
 
 const ALTURA_MAX = 64;
@@ -28,7 +29,18 @@ const CATEGORIAS: Categoria[] = [
  * "Ver quién y cuándo" despliega cada sanción como una fila con su color de
  * categoría, jugador y minuto — sin abandonar la tarjeta del gráfico.
  */
-export function MarcadorSanciones({ eventos, jugadores }: { eventos: EventosRow[]; jugadores: JugadoresRow[] }) {
+/* Las sanciones de los oficiales (`oficial`, 0037) cuentan como del equipo
+ * en las columnas; en el detalle salen con el nombre del oficial (y, en un
+ * 2', quién lo cumplió). */
+export function MarcadorSanciones({
+  eventos,
+  jugadores,
+  cuerpoTecnico,
+}: {
+  eventos: EventosRow[];
+  jugadores: JugadoresRow[];
+  cuerpoTecnico?: string[] | null;
+}) {
   const [verDetalle, setVerDetalle] = useState(false);
 
   const filas = CATEGORIAS.map((cat) => {
@@ -45,6 +57,16 @@ export function MarcadorSanciones({ eventos, jugadores }: { eventos: EventosRow[
 
   const maximo = Math.max(...filas.flatMap((f) => [f.propias, f.rivales]), 1);
 
+  const nombreJugador = (id: string | null) => jugadores.find((j) => j.id === id)?.nombre ?? "—";
+  const nombreSancionado = (e: EventosRow) => {
+    if (e.equipo_origen === "rival") return "Rival";
+    if (e.oficial != null) {
+      const oficial = nombreOficial(cuerpoTecnico, e.oficial);
+      return e.tipo === "exclusion" && e.jugador_id ? `${oficial} (cumple ${nombreJugador(e.jugador_id)})` : oficial;
+    }
+    return nombreJugador(e.jugador_id);
+  };
+
   const detalle = eventos
     .filter((e) => e.tipo === "tarjeta" || e.tipo === "exclusion")
     .map((e) => {
@@ -55,7 +77,7 @@ export function MarcadorSanciones({ eventos, jugadores }: { eventos: EventosRow[
         color: categoria?.color ?? "var(--color-text-faint)",
         minuto: e.minuto,
         esRival: e.equipo_origen === "rival",
-        nombre: e.equipo_origen === "rival" ? "Rival" : (jugadores.find((j) => j.id === e.jugador_id)?.nombre ?? "—"),
+        nombre: nombreSancionado(e),
       };
     })
     .sort((a, b) => (a.minuto ?? Infinity) - (b.minuto ?? Infinity));

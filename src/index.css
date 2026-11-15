@@ -7,6 +7,10 @@
 @import "@fontsource/archivo/600.css";
 @import "@fontsource/archivo/700.css";
 
+/* Monitor grande (≥ 1800×1000): la pantalla de registro en vivo agranda
+   botones y fichas para que no queden diminutos junto a la portería. */
+@custom-variant grande (@media (min-width: 1800px) and (min-height: 1000px));
+
 @theme {
   --color-bg: #f2f0ee;
   --color-card: #ffffff;
@@ -145,4 +149,31 @@ body {
 .tab-pill[data-active="true"] {
   background-color: var(--color-accent);
   color: white;
+}
+
+/* Registro en vivo (ContadoresEnVivo) con la textura del marcador del club
+   detrás (TexturaMarcador): las superficies translúcidas pasan a su color
+   opaco equivalente sobre el fondo #0d0d0f — mismo aspecto, pero la textura
+   ya no se transparenta en tarjetas, botones ni chips: solo asoma en huecos
+   y márgenes. `:where()` deja la especificidad en la de la utilidad, así que
+   hover/active/disabled siguen ganando. */
+@layer utilities {
+  :where(.marcador-vivo) .bg-white\/\[\.03\] { background-color: #141416; }
+  :where(.marcador-vivo) .bg-white\/\[\.05\] { background-color: #19191b; }
+  :where(.marcador-vivo) .bg-white\/\[\.08\] { background-color: #202022; }
+  :where(.marcador-vivo) .bg-white\/\[\.1\] { background-color: #252527; }
+  :where(.marcador-vivo) .bg-white\/\[\.12\] { background-color: #2a2a2c; }
+  :where(.marcador-vivo) .bg-white\/15 { background-color: #313133; }
+  :where(.marcador-vivo) .bg-white\/\[\.18\] { background-color: #39393b; }
+  :where(.marcador-vivo) .bg-white\/20 { background-color: #3d3d3f; }
+  :where(.marcador-vivo) .bg-white\/70 { background-color: #b6b6b7; }
+  :where(.marcador-vivo) .bg-\[var\(--color-accent\)\]\/20 { background-color: #370e13; }
+
+  /* Atenuados (desactivados, portería sin jugador, banquillo): con opacidad
+     la textura se vería a través; `brightness` da el mismo oscurecido sobre
+     el fondo casi negro sin volver transparente el elemento. */
+  :where(.marcador-vivo) .disabled\:opacity-35:disabled { opacity: 1; filter: brightness(0.38); }
+  :where(.marcador-vivo) .disabled\:opacity-50:disabled { opacity: 1; filter: brightness(0.52); }
+  :where(.marcador-vivo) .opacity-40 { opacity: 1; filter: brightness(0.43); }
+  :where(.marcador-vivo) .opacity-70 { opacity: 1; filter: brightness(0.72); }
 }

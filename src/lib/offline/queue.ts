@@ -24,6 +24,33 @@ export function sinColumnaSegundo<T extends { segundo?: unknown }>(fila: T): Omi
   return resto;
 }
 
+/**
+ * Misma red de seguridad para `eventos.oficial` (0037_cuerpo_tecnico.sql):
+ * sin esa migración, PostgREST no conoce la columna ("Could not find the
+ * 'oficial' column..."). Se reintenta sin el campo: la sanción se guarda
+ * igual, aunque sin la marca de oficial (en esa base contaría como del
+ * jugador que cumple los 2'). Exige "column" en el mensaje para no confundirlo
+ * con el check `eventos_oficial_solo_sancion_propia`.
+ */
+export function esErrorColumnaOficial(error: { message: string }): boolean {
+  return /oficial/.test(error.message) && /column/i.test(error.message);
+}
+
+export function sinColumnaOficial<T extends { oficial?: unknown }>(fila: T): Omit<T, "oficial"> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { oficial, ...resto } = fila;
+  return resto;
+}
+
+/** Copia de la fila de `eventos` sin la columna que el error dice que falta
+ * (`segundo` u `oficial`), o null si el error es otro. Se aplica en bucle:
+ * una base vieja puede no tener ninguna de las dos. */
+export function sinColumnaAusente(fila: Record<string, unknown>, error: { message: string }): Record<string, unknown> | null {
+  if ("oficial" in fila && esErrorColumnaOficial(error)) return sinColumnaOficial(fila);
+  if ("segundo" in fila && esErrorColumnaSegundo(error)) return sinColumnaSegundo(fila);
+  return null;
+}
+
 // "rivales" solo usa `guardarCache`/`leerCache` (lectura offline del
 // selector de rival) — a propósito, ninguna escritura se encola para esa
 // tabla: crear un rival nuevo sigue exigiendo red (ver PartidoModal.tsx),
@@ -102,11 +129,16 @@ export async function flushQueue(): Promise<void> {
       if (op.tipo === "insert") {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ({ error, status } = await tabla.insert(op.payload as any));
-        // Ver `sinColumnaSegundo` en lib/eventos.ts: si la columna aún no
-        // existe en la base, el evento se guarda sin ella en vez de perderse.
-        if (error && op.tabla === "eventos" && esErrorColumnaSegundo(error)) {
+        // Ver `sinColumnaAusente`: si una columna nueva (`segundo`,
+        // `oficial`) aún no existe en la base, el evento se guarda sin ella
+        // en vez de perderse.
+        let fila = op.payload as Record<string, unknown>;
+        for (let intento = 0; error && op.tabla === "eventos" && intento < 2; intento++) {
+          const reducida = sinColumnaAusente(fila, error);
+          if (!reducida) break;
+          fila = reducida;
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          ({ error, status } = await tabla.insert(sinColumnaSegundo(op.payload as any)));
+          ({ error, status } = await tabla.insert(fila as any));
         }
       } else if (op.tipo === "update") {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

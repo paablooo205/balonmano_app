@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  accionesDeJugador,
   BOTONES_TIRO_RIVAL,
+  esDeOficial,
+  exclusionesDeOficiales,
+  nombreOficial,
+  tarjetas,
   etiquetaTiro,
   cambiarParte,
   esTiroRivalAPuerta,
@@ -17,6 +22,8 @@ import {
   resultadoPartido,
   segundoActual,
   tiempoDePista,
+  toquesPista,
+  jugadoresDescalificados,
   tiemposMuertosRestantes,
 } from "./partidoStats";
 import { normalizarEventos } from "./eventos";
@@ -38,6 +45,7 @@ function evento(overrides: Partial<EventosRow>): EventosRow {
     color_tarjeta: null,
     minuto: null,
     segundo: null,
+    oficial: null,
     creado_en: "2026-01-01T00:00:00.000Z",
     ...overrides,
   };
@@ -199,7 +207,7 @@ describe("captura ampliada: exclusiones y tiros del rival", () => {
 
   it("exclusionesActivas del rival: una exclusión sin jugador (jugador_id null) cuenta", () => {
     const evs = [evento({ id: "rx", tipo: "exclusion", resultado: null, equipo_origen: "rival", jugador_id: null, segundo: 500 })];
-    expect(exclusionesActivas(evs, 560, "rival")).toEqual([{ eventoId: "rx", jugadorId: null, finSegundo: 620, restante: 60 }]);
+    expect(exclusionesActivas(evs, 560, "rival")).toEqual([{ eventoId: "rx", jugadorId: null, oficial: null, finSegundo: 620, restante: 60 }]);
     expect(exclusionesActivas(evs, 560, "propio")).toEqual([]);
     expect(exclusionesActivas(evs, 620, "rival")).toEqual([]);
   });
@@ -232,5 +240,127 @@ describe("tiemposMuertosRestantes", () => {
     expect(tiemposMuertosRestantes([tm("propio", 300), tm("propio", 900)], "propio", 2, 30)).toBe(1);
     expect(tiemposMuertosRestantes([tm("propio", 300), tm("propio", 2000)], "propio", 2, 30)).toBe(1);
     expect(tiemposMuertosRestantes([tm("propio", 300)], "rival", 1, 30)).toBe(2);
+  });
+});
+
+describe("sanciones del cuerpo técnico (oficial)", () => {
+  const exclusionOficial = evento({ id: "eo", tipo: "exclusion", resultado: null, jugador_id: "j7", oficial: 1, segundo: 600 });
+  const exclusionPropia = evento({ id: "ep", tipo: "exclusion", resultado: null, jugador_id: "j7", segundo: 300 });
+  const tarjetaOficial = evento({ id: "to", tipo: "tarjeta", resultado: null, color_tarjeta: "amarilla", oficial: 2, segundo: 100 });
+  const gol = evento({ id: "g", jugador_id: "j7", segundo: 50 });
+  const todos = [gol, exclusionPropia, exclusionOficial, tarjetaOficial];
+
+  it("esDeOficial: solo con `oficial` (undefined en filas antiguas = no)", () => {
+    expect(esDeOficial(exclusionOficial)).toBe(true);
+    expect(esDeOficial(exclusionPropia)).toBe(false);
+    expect(esDeOficial({ oficial: undefined } as unknown as EventosRow)).toBe(false);
+  });
+
+  it("accionesDeJugador no atribuye al jugador el 2' de un oficial que cumple", () => {
+    expect(accionesDeJugador(todos, "j7").map((e) => e.id)).toEqual(["g", "ep"]);
+    expect(exclusiones(accionesDeJugador(todos, "j7"))).toBe(1);
+  });
+
+  it("para el equipo sí cuenta: exclusiones() y tarjetas() incluyen las de los oficiales", () => {
+    expect(exclusiones(todos)).toBe(2);
+    expect(tarjetas(todos)).toBe(1);
+  });
+
+  it("exclusionesActivas incluye el 2' de un oficial, con quién lo cumple y de qué oficial es", () => {
+    const activas = exclusionesActivas(todos, 650);
+    expect(activas).toEqual([{ eventoId: "eo", jugadorId: "j7", oficial: 1, finSegundo: 720, restante: 70 }]);
+    expect(exclusionesActivas([exclusionPropia], 310)[0].oficial).toBeNull();
+  });
+
+  it("nombreOficial: nombre guardado o \"Entrenador n\"", () => {
+    expect(nombreOficial(["Oscar", "María"], 2)).toBe("María");
+    expect(nombreOficial(["Oscar"], 2)).toBe("Entrenador 2");
+    expect(nombreOficial([], 1)).toBe("Entrenador 1");
+    expect(nombreOficial(undefined, 1)).toBe("Entrenador 1");
+    expect(nombreOficial(["  "], 1)).toBe("Entrenador 1");
+  });
+});
+
+describe("tiempoDePista tras volver a entrar", () => {
+  it("totalSeg acumula lo jugado antes; tramoSeg es solo desde la última entrada", () => {
+    const jsonb: EventoPartido[] = [
+      { id: "1", tipo: "entra_pista", jugador_id: "a", minuto: 1, segundo: 0, creado_en: "2026-01-01T00:00:00Z" },
+      { id: "2", tipo: "sale_pista", jugador_id: "a", minuto: 7, segundo: 360, creado_en: "2026-01-01T00:06:00Z" },
+      { id: "3", tipo: "entra_pista", jugador_id: "a", minuto: 9, segundo: 480, creado_en: "2026-01-01T00:08:00Z" },
+    ];
+    expect(tiempoDePista(jsonb, "a", 602)).toEqual({ totalSeg: 482, tramoSeg: 122 });
+  });
+});
+
+describe("tiempoDePista descuenta los 2' que cumple el jugador", () => {
+  const jsonb: EventoPartido[] = [
+    { id: "1", tipo: "entra_pista", jugador_id: "a", minuto: 1, segundo: 0, creado_en: "2026-01-01T00:00:00Z" },
+  ];
+  it("exclusión propia terminada: 600 s en pista − 120 s fuera", () => {
+    const exc = [evento({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 300 })];
+    expect(tiempoDePista(jsonb, "a", 600, exc).totalSeg).toBe(480);
+  });
+  it("exclusión en curso: solo lo cumplido hasta ahora", () => {
+    const exc = [evento({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 550 })];
+    expect(tiempoDePista(jsonb, "a", 600, exc).totalSeg).toBe(550);
+  });
+  it("también el 2' de un oficial que cumple él (como la analítica); no los de otros ni los del rival", () => {
+    const exc = [
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 100, oficial: 1 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "b", segundo: 300 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: null, equipo_origen: "rival", segundo: 400 }),
+    ];
+    expect(tiempoDePista(jsonb, "a", 600, exc).totalSeg).toBe(480);
+  });
+  it("una exclusión en el banquillo (tras salir) no descuenta nada", () => {
+    const conSalida: EventoPartido[] = [...jsonb, { id: "2", tipo: "sale_pista", jugador_id: "a", minuto: 4, segundo: 200, creado_en: "2026-01-01T00:03:20Z" }];
+    const exc = [evento({ tipo: "exclusion", resultado: null, jugador_id: "a", segundo: 300 })];
+    expect(tiempoDePista(conSalida, "a", 600, exc).totalSeg).toBe(200);
+  });
+});
+
+describe("exclusionesDeOficiales", () => {
+  it("cuenta los 2' propios con oficial (los cumpla quien los cumpla); ni los de jugadores ni los del rival", () => {
+    const evs = [
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "a", oficial: 1 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "b", oficial: 2 }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "a" }),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: null, equipo_origen: "rival" }),
+      evento({ tipo: "tarjeta", resultado: null, color_tarjeta: "roja", oficial: 1 }),
+    ];
+    expect(exclusionesDeOficiales(evs)).toBe(2);
+    // Filas de jugador (sin las de oficial) + oficiales = todas las del equipo.
+    expect(evs.filter((e) => e.tipo === "exclusion" && e.equipo_origen === "propio" && !esDeOficial(e)).length + exclusionesDeOficiales(evs)).toBe(
+      exclusiones(evs),
+    );
+  });
+});
+
+describe("jugadoresDescalificados", () => {
+  it("roja personal o 3 exclusiones personales; los 2' de un oficial que cumple no cuentan", () => {
+    const evs = [
+      evento({ tipo: "tarjeta", resultado: null, color_tarjeta: "roja", jugador_id: "r" }),
+      ...[1, 2, 3].map(() => evento({ tipo: "exclusion", resultado: null, jugador_id: "x3" })),
+      ...[1, 2].map(() => evento({ tipo: "exclusion", resultado: null, jugador_id: "x2" })),
+      evento({ tipo: "exclusion", resultado: null, jugador_id: "x2", oficial: 1 }),
+      evento({ tipo: "tarjeta", resultado: null, color_tarjeta: "amarilla", jugador_id: "am" }),
+      evento({ tipo: "tarjeta", resultado: null, color_tarjeta: "roja", jugador_id: null, oficial: 2 }),
+    ];
+    expect([...jugadoresDescalificados(evs)].sort()).toEqual(["r", "x3"]);
+  });
+});
+
+describe("marcador de cambio de fase (cambio_fase) en el jsonb", () => {
+  const marca: EventoPartido = { id: "m", tipo: "cambio_fase", jugador_id: null, minuto: 5, segundo: 250, ataque_defensa: "defensa", creado_en: "2026-01-01T00:04:10Z" };
+  const base: EventoPartido[] = [
+    { id: "1", tipo: "entra_pista", jugador_id: "a", minuto: 1, segundo: 0, creado_en: "2026-01-01T00:00:00Z" },
+  ];
+  it("no cuenta como registro de pista ni altera tiempos, titulares o quién está en pista", () => {
+    expect(hayRegistroDePista([marca])).toBe(false);
+    expect(toquesPista([...base, marca]).map((e) => e.id)).toEqual(["1"]);
+    expect([...jugadoresEnPista([...base, marca])]).toEqual(["a"]);
+    expect(titularesDe([...base, { ...marca, segundo: 0 }])).toEqual(["a"]);
+    expect(minutosJugados([...base, marca], "a", 60, 10)).toBe(10);
+    expect(tiempoDePista([...base, marca], "a", 600).totalSeg).toBe(600);
   });
 });

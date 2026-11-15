@@ -55,7 +55,7 @@ export function SharedPartidoPage() {
     );
   }
 
-  const { partido, equipo_nombre, jugadores } = datos;
+  const { partido, equipo_nombre, jugadores, cuerpo_tecnico } = datos;
   const eventos = normalizarEventos(datos.eventos);
 
   return (
@@ -72,6 +72,7 @@ export function SharedPartidoPage() {
           jugadores={jugadores}
           eventos={eventos}
           nombreEquipo={equipo_nombre}
+          cuerpoTecnico={cuerpo_tecnico}
           soloLectura
         />
       </div>
