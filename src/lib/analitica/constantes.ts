@@ -115,3 +115,12 @@ export const PROPORCION_NEUTRA = 0.5;
 export const MIN_ESPERADO_MOSTRADO = 0.5;
 /** Reparto uniforme de goles entre las 9 zonas: referencia cuando falta la de temporada. */
 export const REPARTO_ZONA_UNIFORME = 1 / 9;
+
+/* ── Ficha técnica: desarrollo y ataque ───────────────────────────────── */
+
+/** Tiros a puerta mínimos para aparecer en "Quién coloca bien el balón". */
+export const MIN_TIROS_COLOCACION = 3;
+/** Tiros mínimos de una vía para protagonizar el titular del ataque. */
+export const MIN_TIROS_TITULAR_VIA = 3;
+/** Cambio mínimo de diferencial (después − antes) para dar un tiempo muerto por bueno o malo. */
+export const MIN_CAMBIO_TIEMPO_MUERTO = 2;

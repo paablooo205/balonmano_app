@@ -1,9 +1,12 @@
 /** Única fuente de redacción de la analítica en vivo (spec 2a §6): lenguaje
  * de vestuario — sin decimales, sin siglas, cada cifra con su referencia. */
+import { MIN_CAMBIO_TIEMPO_MUERTO, MIN_TIROS_TITULAR_VIA } from "./constantes";
 import type { ClaveFactor } from "./factores";
+import type { FilaVia } from "./ficha";
 import type { EstadoNumerico } from "./numericas";
 import type { MomentoClave } from "./probabilidad";
-import type { Contexto } from "./rachas";
+import type { Contexto, EfectoTiempoMuerto, Parcial, Sequia } from "./rachas";
+import type { Metrica } from "./tipos";
 import type { TipoLanzamiento } from "./xg";
 
 export type Tono = "bueno" | "atencion" | "malo";
@@ -112,7 +115,7 @@ export function textoVariacion(pActual: number, delta: number, desdeMinuto: numb
   return `${delta < 0 ? "▼" : "▲"} venía de ${porcentaje(pActual - delta)} en el min. ${desdeMinuto}`;
 }
 
-function textoContexto(c: Contexto): string {
+export function textoContexto(c: Contexto): string {
   switch (c.tipo) {
     case "exclusion":
       return c.equipo === "propio" ? "nuestra exclusión" : "su exclusión";
@@ -125,23 +128,151 @@ function textoContexto(c: Contexto): string {
   }
 }
 
-export function textoMomento(m: MomentoClave): string {
+/** Qué explica un momento clave ("parcial 0-5 tras nuestra exclusión"). */
+export function queMomento(m: MomentoClave): string {
   const c = m.causa;
-  let que: string;
   if (c.tipo === "parcial") {
     const parcial = c.equipo === "propio" ? `${c.goles}-0` : `0-${c.goles}`;
-    que = `parcial ${parcial}${c.contexto ? ` tras ${textoContexto(c.contexto)}` : ""}`;
-  } else if (c.tipo === "exclusion") {
-    que = c.equipo === "propio" ? "nuestra exclusión" : "su exclusión";
-  } else if (c.tipo === "tiempo_muerto") {
-    que = c.equipo === "propio" ? "nuestro tiempo muerto" : "su tiempo muerto";
-  } else {
-    que = "racha de goles";
+    return `parcial ${parcial}${c.contexto ? ` tras ${textoContexto(c.contexto)}` : ""}`;
   }
-  return `Min. ${m.minuto} · ${que}`;
+  if (c.tipo === "exclusion") return c.equipo === "propio" ? "nuestra exclusión" : "su exclusión";
+  if (c.tipo === "tiempo_muerto") return c.equipo === "propio" ? "nuestro tiempo muerto" : "su tiempo muerto";
+  return "racha de goles";
+}
+
+export function textoMomento(m: MomentoClave): string {
+  return `Min. ${m.minuto} · ${queMomento(m)}`;
 }
 
 /** Primer nombre ("Leire Etxeberria" → "Leire"). */
 export function nombreCorto(nombre: string | null | undefined): string {
   return (nombre ?? "").trim().split(/\s+/)[0] ?? "";
+}
+
+/* ── Ficha técnica (post-partido): desarrollo y ataque ─────────────────── */
+
+/** Minuto de partido de un segundo (11:20 → min 12). */
+export function minutoDe(segundo: number): number {
+  return Math.floor(segundo / 60) + 1;
+}
+
+/** "min 12-18" (o "min 12" si cabe en uno). `maxMinuto` evita el "min 61" del final. */
+export function tramoMinutos(inicioSeg: number, finSeg: number, maxMinuto = Infinity): string {
+  const a = Math.min(minutoDe(inicioSeg), maxMinuto);
+  const b = Math.min(minutoDe(finSeg), maxMinuto);
+  return a === b ? `min ${a}` : `min ${a}-${b}`;
+}
+
+/** Parcial: "0-5", "min 12-18", "tras nuestra exclusión". Los cambios solo
+ * se citan si no hubo nada más (exclusión, tiempo muerto, descanso). */
+export function textoParcial(p: Parcial, maxMinuto?: number): { marcador: string; tramo: string; contexto: string | null } {
+  const fuertes = p.contexto.filter((c) => c.tipo !== "cambio");
+  const usados = fuertes.length > 0 ? fuertes : p.contexto.slice(0, 1);
+  const textos = [...new Set(usados.map(textoContexto))];
+  return {
+    marcador: p.equipo === "propio" ? `${p.goles}-0` : `0-${p.goles}`,
+    tramo: tramoMinutos(p.inicioSeg, p.finSeg, maxMinuto),
+    contexto: textos.length > 0 ? `tras ${textos.join(" y ")}` : null,
+  };
+}
+
+/** Sequía: "7 min sin marcar", "min 34-41". */
+export function textoSequia(s: Sequia, maxMinuto?: number): { duracion: string; tramo: string } {
+  return { duracion: `${Math.floor(s.segundos / 60)} min sin marcar`, tramo: tramoMinutos(s.inicioSeg, s.finSeg, maxMinuto) };
+}
+
+/** Efecto de un tiempo muerto: "TM nuestro · min 22 · antes 0-3 → después 3-1",
+ * con veredicto desde nuestro punto de vista. */
+export function textoTiempoMuerto(tm: EfectoTiempoMuerto): {
+  quien: string;
+  minuto: string;
+  antes: string;
+  despues: string;
+  veredicto: string;
+  tono: TonoComparacion;
+} {
+  const cambio = tm.despues - tm.antes;
+  const tono: TonoComparacion = cambio >= MIN_CAMBIO_TIEMPO_MUERTO ? "bueno" : cambio <= -MIN_CAMBIO_TIEMPO_MUERTO ? "malo" : "igual";
+  const nuestro = tm.equipo === "propio";
+  const veredicto =
+    tono === "igual"
+      ? "Sin gran cambio"
+      : nuestro
+        ? tono === "bueno"
+          ? "Funcionó"
+          : "Fue a peor"
+        : tono === "bueno"
+          ? "No les sirvió"
+          : "Les funcionó";
+  return {
+    quien: nuestro ? "TM nuestro" : "TM suyo",
+    minuto: `min ${minutoDe(tm.segundo)}`,
+    antes: marcador(tm.golesAntes.favor, tm.golesAntes.contra),
+    despues: marcador(tm.golesDespues.favor, tm.golesDespues.contra),
+    veredicto,
+    tono,
+  };
+}
+
+/** Titular de "Desarrollo del partido": el momento clave si lo hay; si no, el
+ * mayor parcial; si no, que nadie se escapó. */
+export function titularDesarrollo(en: { golesFavor: number; golesContra: number; momento: MomentoClave | null; parciales: Parcial[] }): string {
+  const { momento, parciales } = en;
+  if (momento) {
+    const que = queMomento(momento);
+    return momento.delta < 0 ? `Se torció en el min. ${momento.minuto}: ${que}` : `Giró a favor en el min. ${momento.minuto}: ${que}`;
+  }
+  const mayor = parciales.reduce<Parcial | null>((m, p) => (!m || p.goles > m.goles ? p : m), null);
+  if (mayor) {
+    const t = textoParcial(mayor);
+    return `Sin un vuelco claro; el mayor parcial, ${t.marcador} en el ${t.tramo}`;
+  }
+  return "Partido sin rachas: nadie se escapó";
+}
+
+/** Vías en pasado, para la ficha. */
+export const VIA_FICHA: Record<ViaAtaque, { nombre: string; funciono: string; noEntro: string; desde: string }> = {
+  pivote: { nombre: "Pivote", funciono: "El pivote funcionó", noEntro: "Desde el pivote no entró", desde: "desde el pivote" },
+  extremo: { nombre: "Extremos", funciono: "Los extremos funcionaron", noEntro: "Desde los extremos no entró", desde: "desde los extremos" },
+  exterior: { nombre: "Exterior", funciono: "Desde fuera entró", noEntro: "Desde fuera no entró", desde: "desde fuera" },
+  contragolpe: { nombre: "Contragolpe", funciono: "El contragolpe funcionó", noEntro: "Al contragolpe no entró", desde: "al contragolpe" },
+};
+
+const deTiros = (f: FilaVia) => `${f.goles} de ${f.tiros}`;
+
+/** Titular de "Ataque": la vía que más se salió de lo normal en cada sentido
+ * (primero las claras); sin ninguna, la eficiencia frente a la de siempre. */
+export function titularAtaque(en: { vias: FilaVia[]; eficiencia: Metrica<{ valor: number; normal: number }> }): string {
+  const candidatas = en.vias.filter(
+    (f): f is FilaVia & { via: ViaAtaque } => f.via !== "7m" && f.tiros >= MIN_TIROS_TITULAR_VIA && f.tono !== "igual",
+  );
+  const peso = (f: FilaVia) => (f.certeza === "claro" ? 10 : 0) + Math.abs(f.goles / f.tiros - f.normal);
+  const mejor = candidatas.filter((f) => f.tono === "bueno").sort((x, y) => peso(y) - peso(x))[0];
+  const peor = candidatas.filter((f) => f.tono === "malo").sort((x, y) => peso(y) - peso(x))[0];
+  if (mejor && peor) return `${VIA_FICHA[mejor.via].funciono} (${deTiros(mejor)}); ${VIA_FICHA[peor.via].desde}, ${deTiros(peor)}`;
+  if (mejor) return `${VIA_FICHA[mejor.via].funciono}: ${deTiros(mejor)}`;
+  if (peor) return `${VIA_FICHA[peor.via].noEntro}: ${deTiros(peor)}`;
+  if (!en.eficiencia.disponible) return "Pocos datos de tiro para sacar conclusiones";
+  const { valor, normal } = en.eficiencia.valor;
+  const tono = comparacion(deCadaDiez(valor), deCadaDiez(normal), true).tono;
+  const cifra = `${textoDeCadaDiez(valor)} ataques acabaron en gol`;
+  if (tono === "bueno") return `Atacamos mejor que de costumbre: ${cifra}`;
+  if (tono === "malo") return `Atacamos peor que de costumbre: ${cifra}`;
+  return `Atacamos como siempre: ${cifra}`;
+}
+
+const palabraGoles = (n: number) => (n === 1 ? "gol" : "goles");
+
+/** Goles − xG en juego abierto: cifra con signo y una línea en palabras. */
+export function textoAcierto(golesMenosXg: number): { valor: string; linea: string; tono: TonoComparacion } {
+  const r = redondear(golesMenosXg);
+  if (r > 0) return { valor: conSigno(r), linea: `Marcamos ${r} ${palabraGoles(r)} más de lo que suelen dar esos tiros`, tono: "bueno" };
+  if (r < 0) {
+    return {
+      valor: conSigno(r),
+      linea: `Marcamos ${-r} ${palabraGoles(-r)} menos de lo que suelen dar esos tiros: faltó acierto, no ocasiones`,
+      tono: "malo",
+    };
+  }
+  return { valor: "0", linea: "Marcamos lo que suelen dar esos tiros", tono: "igual" };
 }

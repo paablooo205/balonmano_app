@@ -6,7 +6,17 @@ import type { Equipo } from "./tipos";
 export type Contexto = { tipo: "exclusion" | "tiempo_muerto" | "cambio" | "descanso"; equipo: Equipo | null; segundo: number };
 export type Parcial = { equipo: Equipo; goles: number; inicioSeg: number; finSeg: number; contexto: Contexto[] };
 export type Sequia = { equipo: Equipo; inicioSeg: number; finSeg: number; segundos: number };
-export type EfectoTiempoMuerto = { equipo: Equipo; segundo: number; antes: number; despues: number };
+export type GolesVentana = { favor: number; contra: number };
+/** `antes`/`despues`: diferencial (nuestro) en cada ventana de 5';
+ * `golesAntes`/`golesDespues`: el parcial que forma ese diferencial. */
+export type EfectoTiempoMuerto = {
+  equipo: Equipo;
+  segundo: number;
+  antes: number;
+  despues: number;
+  golesAntes: GolesVentana;
+  golesDespues: GolesVentana;
+};
 
 function golesOrdenados(eventos: EventosRow[]) {
   return eventos
@@ -73,17 +83,26 @@ export function sequias(eventos: EventosRow[], duracionTotalSeg: number): Sequia
  * y posteriores a cada tiempo muerto. */
 export function efectoTiemposMuertos(eventos: EventosRow[]): EfectoTiempoMuerto[] {
   const goles = golesOrdenados(eventos);
-  const dif = (desde: number, hasta: number, incluirDesde: boolean) =>
-    goles
-      .filter((g) => (incluirDesde ? g.segundo! >= desde : g.segundo! > desde) && (incluirDesde ? g.segundo! < hasta : g.segundo! <= hasta))
-      .reduce((s, g) => s + (g.equipo_origen === "propio" ? 1 : -1), 0);
+  const ventana = (desde: number, hasta: number, incluirDesde: boolean): GolesVentana => {
+    const dentro = goles.filter((g) =>
+      incluirDesde ? g.segundo! >= desde && g.segundo! < hasta : g.segundo! > desde && g.segundo! <= hasta,
+    );
+    const favor = dentro.filter((g) => g.equipo_origen === "propio").length;
+    return { favor, contra: dentro.length - favor };
+  };
   return eventos
     .filter((e) => e.tipo === "tiempo_muerto" && e.segundo != null)
     .sort((a, b) => a.segundo! - b.segundo!)
-    .map((e) => ({
-      equipo: e.equipo_origen,
-      segundo: e.segundo!,
-      antes: dif(e.segundo! - VENTANA_TIEMPO_MUERTO_SEG, e.segundo!, true),
-      despues: dif(e.segundo!, e.segundo! + VENTANA_TIEMPO_MUERTO_SEG, false),
-    }));
+    .map((e) => {
+      const golesAntes = ventana(e.segundo! - VENTANA_TIEMPO_MUERTO_SEG, e.segundo!, true);
+      const golesDespues = ventana(e.segundo!, e.segundo! + VENTANA_TIEMPO_MUERTO_SEG, false);
+      return {
+        equipo: e.equipo_origen,
+        segundo: e.segundo!,
+        antes: golesAntes.favor - golesAntes.contra,
+        despues: golesDespues.favor - golesDespues.contra,
+        golesAntes,
+        golesDespues,
+      };
+    });
 }
