@@ -36,6 +36,8 @@ export type FilaJugadorAccion = ResumenAccion & { jugadorId: string | null };
 export type BloqueAccion = ResumenAccion & { porJugador: FilaJugadorAccion[]; acciones: Consecuencia[] };
 
 export type ExclusionParcial = {
+  /** El evento de la exclusión (o roja). */
+  eventoId: string;
   equipo: Equipo;
   /** A quién se le atribuye (null: rival sin jugador o sanción al banquillo). */
   jugadorId: string | null;
@@ -131,6 +133,7 @@ export function exclusionesConParcial(eventos: EventosRow[], duracionTotalSeg: n
       const dentro = goles.filter((g) => g.segundo! >= inicio && g.segundo! < fin);
       const oficial = e.oficial != null ? e.oficial : null;
       return {
+        eventoId: e.id,
         equipo: e.equipo_origen,
         jugadorId: oficial == null && e.equipo_origen === "propio" ? e.jugador_id : null,
         cumple: e.jugador_id,

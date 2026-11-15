@@ -6,8 +6,8 @@ import type { EfectoTiempoMuerto, Parcial } from "./rachas";
 const nombre = (id: string) => ({ gorka: "Gorka" })[id] ?? "";
 const eq = { n: "Coras", r: "Bidasoa" };
 const excl = (equipo: "propio" | "rival", segundo: number, gf: number, gc: number, extra: Partial<Sancion> = {}): Sancion => ({
-  equipo, tipo: "exclusion", segundo, jugadorId: equipo === "propio" ? "gorka" : null, cumple: null, oficial: null,
-  dosMinutos: { equipo, jugadorId: null, cumple: null, oficial: null, roja: false, segundo, fin: segundo + 120, golesFavor: gf, golesContra: gc },
+  eventoId: `x${equipo}${segundo}`, equipo, tipo: "exclusion", segundo, jugadorId: equipo === "propio" ? "gorka" : null, cumple: null, oficial: null,
+  dosMinutos: { eventoId: `x${equipo}${segundo}`, equipo, jugadorId: null, cumple: null, oficial: null, roja: false, segundo, fin: segundo + 120, golesFavor: gf, golesContra: gc },
   ...extra,
 });
 const tm = (equipo: "propio" | "rival", segundo: number, antes: [number, number], despues: [number, number]): EfectoTiempoMuerto => ({

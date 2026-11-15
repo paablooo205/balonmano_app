@@ -67,6 +67,7 @@ export function marcadorEn(serie: PuntoMarcador[], segundo: number): PuntoMarcad
 export type TipoSancion = "exclusion" | "amarilla" | "azul" | "roja";
 
 export type Sancion = {
+  eventoId: string;
   equipo: Equipo;
   tipo: TipoSancion;
   segundo: number;
@@ -90,6 +91,9 @@ export type ResumenSanciones = {
   sinMinuto: number;
   /** Exclusiones (2′ y rojas) sin segundo de cada equipo: cuentan, pero sin parcial. */
   exclusionesSinMinuto: { propio: number; rival: number };
+  /** ¿Se apuntaban las exclusiones del rival en este partido? Si no, que no
+   * tenga ninguna no significa que no las hubiera. */
+  exclusionesRivalRegistradas: boolean;
 };
 
 export function resumenSanciones(partido: PartidosRow, eventosPartido: EventosRow[]): ResumenSanciones {
@@ -103,13 +107,15 @@ export function resumenSanciones(partido: PartidosRow, eventosPartido: EventosRo
     const oficial = e.oficial != null ? e.oficial : null;
     const conDos = tipo === "exclusion" || tipo === "roja";
     return {
+      eventoId: e.id,
       equipo: e.equipo_origen,
       tipo,
       segundo: e.segundo!,
       jugadorId: oficial == null && e.equipo_origen === "propio" ? e.jugador_id : null,
       cumple: oficial != null ? e.jugador_id : null,
       oficial,
-      dosMinutos: conDos ? (dos.find((x) => x.segundo === e.segundo && x.equipo === e.equipo_origen && x.roja === (tipo === "roja")) ?? null) : null,
+      // Por evento: dos exclusiones en el mismo segundo tienen cada una su ventana.
+      dosMinutos: conDos ? (dos.find((x) => x.eventoId === e.id) ?? null) : null,
     };
   });
   const lado = (equipo: Equipo) => {
@@ -134,5 +140,6 @@ export function resumenSanciones(partido: PartidosRow, eventosPartido: EventosRo
       propio: eventos.filter((e) => e.segundo == null && e.equipo_origen === "propio" && (e.tipo === "exclusion" || (e.tipo === "tarjeta" && e.color_tarjeta === "roja"))).length,
       rival: eventos.filter((e) => e.segundo == null && e.equipo_origen === "rival" && (e.tipo === "exclusion" || (e.tipo === "tarjeta" && e.color_tarjeta === "roja"))).length,
     },
+    exclusionesRivalRegistradas: calidadDatos(partido, eventos).tieneExclusionesRival,
   };
 }

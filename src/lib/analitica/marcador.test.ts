@@ -71,3 +71,34 @@ describe("sanciones sin minuto", () => {
     );
   });
 });
+
+describe("exclusiones del rival no registradas (partidos antiguos)", () => {
+  const ANTIGUO = partidoFixture({ fecha: "2026-10-01" });
+  const E = { nuestro: "BM Coras", rival: "Bidasoa", n: "Coras", r: "Bidasoa" };
+
+  it("nunca dice 'sin sanciones' del rival: dice que no se registraban", () => {
+    const r = resumenSanciones(ANTIGUO, [gol("propio", 10)]);
+    expect(r.exclusionesRivalRegistradas).toBe(false);
+    expect(titularSanciones(r, E)).toBe("Sin sanciones de Coras; las exclusiones de Bidasoa no se registraban en este partido");
+    expect(titularSanciones(r)).not.toMatch(/sin sanciones$/i);
+  });
+
+  it("con exclusiones nuestras, lo añade al titular", () => {
+    const r = resumenSanciones(ANTIGUO, [excl("propio", 600, "gorka"), gol("rival", 650)]);
+    expect(titularSanciones(r, E)).toBe("1 exclusión de Coras; con uno menos perdimos 0-1; las exclusiones de Bidasoa no se registraban en este partido");
+  });
+
+  it("en un partido con captura ampliada sí se registraban", () => {
+    expect(resumenSanciones(partidoFixture(), [gol("propio", 10)]).exclusionesRivalRegistradas).toBe(true);
+  });
+});
+
+describe("dos exclusiones del mismo equipo en el mismo segundo", () => {
+  it("cada una con su ventana de 2', sin contar dos veces la misma", () => {
+    const r = resumenSanciones(partidoFixture(), [excl("propio", 600, "gorka"), excl("propio", 600, "ander"), gol("rival", 650)]);
+    expect(r.sanciones.filter((s) => s.dosMinutos)).toHaveLength(2);
+    const [a, b] = r.sanciones.map((s) => s.dosMinutos!);
+    expect(r.sanciones.map((s) => s.dosMinutos!.eventoId)).toEqual(r.sanciones.map((s) => s.eventoId));
+    expect(a.eventoId).not.toBe(b.eventoId);
+  });
+});

@@ -487,9 +487,21 @@ export function titularSanciones(
     sanciones: unknown[];
     sinMinuto?: number;
     exclusionesSinMinuto?: { propio: number; rival: number };
+    /** false: las exclusiones del rival no se apuntaban (nunca decir que no tuvo). */
+    exclusionesRivalRegistradas?: boolean;
   },
   equipos?: NombresEquipos,
 ): string {
+  const t = titularSancionesBase(r, equipos);
+  if (r.exclusionesRivalRegistradas !== false) return t;
+  const rival = equipos ? `las exclusiones de ${equipos.r}` : "las exclusiones del rival";
+  const aviso = `${rival} no se registraban en este partido`;
+  // "Partido sin sanciones" afirmaría algo que no se sabe del rival.
+  if (t === "Partido sin sanciones") return `Sin sanciones de ${equipos?.n ?? "los nuestros"}; ${aviso}`;
+  return `${t}; ${aviso}`;
+}
+
+function titularSancionesBase(r: Parameters<typeof titularSanciones>[0], equipos?: NombresEquipos): string {
   const { propias: p, rivales: s } = r;
   if (r.sanciones.length === 0) {
     // Sin minuto apuntado: se cuentan, pero no se puede saber qué costaron.

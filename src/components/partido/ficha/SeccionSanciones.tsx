@@ -109,8 +109,10 @@ function Linea({ r, duracionSeg, nombres }: { r: ResumenSanciones; duracionSeg: 
           <span className="absolute left-0 top-0">
             <ChipEquipo equipo="propio" largo />
           </span>
-          <span className="absolute left-0" style={{ top: alto - 22 - cabecera + 2 }}>
+          <span className="absolute left-0 flex max-w-full items-center gap-1.5" style={{ top: alto - 22 - cabecera + 2 }}>
             <ChipEquipo equipo="rival" largo />
+            {/* Partido antiguo: su carril vacío no significa "sin exclusiones". */}
+            {!r.exclusionesRivalRegistradas && <span className="truncate text-[11px] text-[var(--color-text-muted)]">sus exclusiones no se registraban</span>}
           </span>
           <span aria-hidden className="absolute border-l border-dashed border-[#b9b4ab]" style={{ left: xDe(parte), top: 14, height: alto - 36 }} />
           <span aria-hidden className="absolute left-0 right-0 h-[2px] rounded-full bg-[var(--color-ink)]" style={{ top: ejeY - 1 }} />
