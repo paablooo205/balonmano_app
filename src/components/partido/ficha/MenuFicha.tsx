@@ -74,7 +74,7 @@ export function MenuFicha() {
       aria-label="Secciones de la ficha"
       className="sticky top-[env(safe-area-inset-top)] z-20 -mx-4 bg-[var(--color-bg)]/95 px-4 py-2 backdrop-blur"
     >
-      <div ref={lista} className="relative flex gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={lista} className="relative flex gap-1.5 overflow-x-auto md:overflow-visible overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {ids.map((id) => {
           const esta = id === activa;
           return (
@@ -88,7 +88,7 @@ export function MenuFicha() {
                 irA(id);
               }}
               className={cn(
-                "inline-flex min-h-[44px] shrink-0 items-center rounded-full border px-4 text-[13px] font-bold uppercase tracking-[0.08em] md:px-3 md:tracking-[0.05em] transition-colors",
+                "inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full border px-4 text-[13px] font-bold md:flex-1 md:px-2.5 transition-colors",
                 esta
                   ? "border-[var(--color-ink)] bg-[var(--color-ink)] text-white"
                   : "border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] hover:text-[var(--color-ink)]",
@@ -99,6 +99,7 @@ export function MenuFicha() {
           );
         })}
       </div>
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[var(--color-bg)] to-transparent md:hidden" />
     </nav>
   );
 }
