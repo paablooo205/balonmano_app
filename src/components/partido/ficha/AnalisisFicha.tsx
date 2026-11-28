@@ -9,6 +9,7 @@ import { AvisoSinAcciones } from "./AvisoSinAcciones";
 import { ETIQUETA_SECCION } from "./estilo";
 import { ProveedorEquipos } from "./equipos";
 import { nombresDe } from "./nombres";
+import { MenuFicha } from "./MenuFicha";
 import { PanelJugadorFicha } from "./PanelJugadorFicha";
 import { SeccionAtaque } from "./SeccionAtaque";
 import { SeccionConsecuencias } from "./SeccionConsecuencias";
@@ -72,6 +73,7 @@ export default function AnalisisFicha({
   return (
     <ProveedorEquipos value={equipos}>
     <div className="flex flex-col gap-6 md:gap-8">
+      <MenuFicha />
       {sinTemporada && (
         <p role="note" className="-mb-3 text-[12px] leading-snug text-[var(--color-text-muted)] md:-mb-5">
           Sin temporada para comparar: se usan valores de referencia.

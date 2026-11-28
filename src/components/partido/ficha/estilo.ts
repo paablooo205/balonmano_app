@@ -22,7 +22,7 @@ export const RELLENO_EXCL_PROPIA = "rgba(225, 18, 37, 0.11)";
 export const RELLENO_EXCL_RIVAL = "rgba(213, 146, 0, 0.17)";
 
 /** Etiqueta de sección de la ficha (mismo estilo que el resto de bloques). */
-export const ETIQUETA_SECCION = "mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]";
+export const ETIQUETA_SECCION = "mb-2 scroll-mt-20 text-[11px] font-bold uppercase tracking-[0.16em] text-[var(--color-text-faint)]";
 /** Subtítulo dentro de una tarjeta. */
 export const SUBTITULO = "text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--color-text-muted)]";
 /** Titular (conclusión) de cada bloque. */
