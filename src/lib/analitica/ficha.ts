@@ -17,6 +17,7 @@ import { calcularProbabilidad, elegirMomentoClave, type ResultadoProbabilidad } 
 import type { EfectoTiempoMuerto, Parcial, Sequia } from "./rachas";
 import { comparacion, deCadaDiez, titularAtaque, titularDesarrollo, VIAS, type TonoComparacion, type ViaAtaque } from "./textos";
 import { disponible, noDisponible, type Equipo, type Metrica } from "./tipos";
+import { esTiroPropio } from "./tiro";
 import { tipoLanzamiento } from "./xg";
 
 const SIN_SEGUNDO = "Este partido no tiene el segundo exacto de cada acción";
@@ -90,6 +91,9 @@ export type AnalisisFicha = {
   modelos: Modelos;
   /** Tiempo jugado exacto de cada jugador (o el motivo si no hay registro de cambios). */
   tiempos: Metrica<Map<string, TiempoJugado>>;
+  /** Nuestros tiros (7 m ya normalizados), de este partido y de los demás:
+   * "¿Cómo tiramos?" los cuenta con `reporteTiro`, también filtrados por jugador. */
+  tiro: { partido: EventosRow[]; temporada: EventosRow[] };
 };
 
 /** Una fila de acierto frente a la temporada, con tono y certeza. */
@@ -217,6 +221,7 @@ export function analizarFicha(partido: PartidosRow, eventosPartido: EventosRow[]
     modelos: a.modelos,
     tiempos: tiemposJugados(partido, eventos),
     sanciones: resumenSanciones(partido, eventos),
+    tiro: { partido: eventos.filter(esTiroPropio), temporada: eventosOtros.filter(esTiroPropio) },
     jugadores: impactoJugadores(eventos, a, consecuencias, porterias.porteros, eventosOtros),
     desarrollo,
     ataque: {

@@ -569,3 +569,62 @@ export function nombrar(texto: string, e: Pick<NombresEquipos, "n" | "r">): stri
   ];
   return pares.reduce((s, [a, b]) => s.split(a).join(b), texto);
 }
+
+/* ── Ficha técnica: cómo tiramos ───────────────────────────────────────── */
+
+type ConteoTexto = { tiros: number; goles: number; fuera: number; poste: number };
+
+/** Quién tiró, para el titular: el equipo (nosotros) o los elegidos. */
+export type SujetoTiro = { nombre: string | null; plural: boolean };
+export const EQUIPO_TIRO: SujetoTiro = { nombre: null, plural: true };
+
+/** "Marcamos 23 de 41 (56%): de 7 metros, 5 de 6; se nos fueron fuera 9 y 2 al poste".
+ * Con un subconjunto, en tercera persona: "Jon y Ander marcaron 8 de 20 (40%)…". */
+export function titularTiro(total: ConteoTexto, siete: ConteoTexto, quien: SujetoTiro = EQUIPO_TIRO): string {
+  if (total.tiros === 0) return quien.nombre ? `${quien.nombre}: sin tiros en este partido` : "Sin tiros registrados";
+  const verbo = quien.nombre ? `${quien.nombre} ${quien.plural ? "marcaron" : "marcó"}` : "Marcamos";
+  const cabeza = `${verbo} ${total.goles} de ${total.tiros} (${porcentaje(total.goles / total.tiros)})`;
+  const resto: string[] = [];
+  if (siete.tiros > 0) resto.push(`de 7 metros, ${siete.goles} de ${siete.tiros}`);
+  const se = quien.nombre ? (quien.plural ? "se les" : "se le") : "se nos";
+  const fueron = (n: number) => (n === 1 ? "fue" : "fueron");
+  if (total.fuera > 0 && total.poste > 0) resto.push(`${se} ${fueron(total.fuera)} fuera ${total.fuera} y ${total.poste} al poste`);
+  else if (total.fuera > 0) resto.push(`${se} ${fueron(total.fuera)} fuera ${total.fuera}`);
+  else if (total.poste > 0) resto.push(`${total.poste} al poste`);
+  else resto.push("ninguno fuera");
+  return `${cabeza}: ${resto.join("; ")}`;
+}
+
+type CmpTiro = { valor: number; normal: number };
+
+/** Cabecera de la comparación: de quién es "lo normal". */
+export function cabeceraNormalTiro(deQuien: "equipo" | "jugadores"): string {
+  return deQuien === "equipo" ? "Frente a lo normal del equipo" : "Frente a lo normal de estos jugadores";
+}
+
+/** "Acierto 56% · normal 48%" / "Fuera o poste 27% · normal 25%" (el tono lo dice el chip). */
+export function fraseNormalTiro(tipo: "acierto" | "fuera", c: CmpTiro): string {
+  return `${tipo === "acierto" ? "Acierto" : "Fuera o poste"} ${porcentaje(c.valor)} · normal ${porcentaje(c.normal)}`;
+}
+
+/** Nombre de una posición de lanzamiento en la ficha de tiro. */
+export function nombreViaTiro(via: TipoLanzamiento): string {
+  if (via === "7m") return "7 metros";
+  if (via === "desconocido") return "Sin posición";
+  return VIA_FICHA[via].nombre;
+}
+
+/** La posición con más y con menos acierto (de al menos MIN_TIROS_TITULAR_VIA
+ * tiros, sin 7 m ni tiros sin posición). Null si ninguna llega. */
+export function fraseViasTiro(vias: { via: TipoLanzamiento; conteo: ConteoTexto }[]): string | null {
+  const validas = vias.filter((v) => v.via !== "7m" && v.via !== "desconocido" && v.conteo.tiros >= MIN_TIROS_TITULAR_VIA);
+  if (validas.length === 0) return null;
+  const p = (v: (typeof validas)[number]) => v.conteo.goles / v.conteo.tiros;
+  const orden = [...validas].sort((a, b) => p(b) - p(a) || b.conteo.tiros - a.conteo.tiros);
+  const cifra = (v: (typeof validas)[number]) => `${nombreViaTiro(v.via).toLowerCase()}, ${v.conteo.goles} de ${v.conteo.tiros} (${porcentaje(p(v))})`;
+  const mejor = orden[0];
+  const peor = orden[orden.length - 1];
+  if (orden.length === 1) return `Con 3 tiros o más, solo ${cifra(mejor)}`;
+  if (p(mejor) === p(peor)) return `Mismo acierto en todas las posiciones con 3 tiros o más (${porcentaje(p(mejor))})`;
+  return `Más acierto: ${cifra(mejor)}. Menos: ${cifra(peor)}`;
+}
