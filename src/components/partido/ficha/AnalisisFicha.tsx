@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useContextoTemporada } from "@/hooks/useContextoTemporada";
 import { paraLaSemana, tresClaves } from "@/lib/analitica/conclusiones";
-import { analizarFicha } from "@/lib/analitica/ficha";
+import { analizarFicha, SIN_RESULTADO_COMPLETO } from "@/lib/analitica/ficha";
 import { analizarJugador } from "@/lib/analitica/jugador";
 import { nombrar, nombresEquipos } from "@/lib/analitica/textos";
 import type { EventosRow, JugadoresRow, PartidosRow } from "@/types/database";
@@ -18,9 +18,10 @@ import { SeccionPorterias } from "./SeccionPorterias";
 import { SeccionResumen } from "./SeccionResumen";
 import { SeccionSanciones } from "./SeccionSanciones";
 import { SeccionSemana } from "./SeccionSemana";
+import { SeccionTiro } from "./SeccionTiro";
 
 /** La ficha nueva, contada de arriba abajo: lo que hay que saber, cómo fue,
- * cómo atacamos, qué supusieron las acciones, porterías, sanciones, quién
+ * cómo atacamos, cómo tiramos (informe de tiro filtrable por jugador), qué supusieron las acciones, porterías, sanciones, quién
  * marcó la diferencia y qué trabajar. FichaTecnica la carga para el cuerpo
  * técnico con sesión cuando el partido tiene acciones registradas (no en la
  * ficha compartida) y deja de pintar los gráficos antiguos a los que sustituye. */
@@ -79,6 +80,13 @@ export default function AnalisisFicha({
       <SeccionResumen resultado={analisis.resultado} factores={analisis.factores} claves={conclusiones.claves} />
       <SeccionPartido resultado={analisis.resultado} desarrollo={analisis.desarrollo} marcador={analisis.marcador} sanciones={analisis.sanciones} consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionAtaque ataque={analisis.ataque} jugadores={jugadores} />
+      <SeccionTiro
+        tiros={analisis.tiro.partido}
+        temporada={analisis.tiro.temporada}
+        jugadores={jugadores}
+        incompleto={analisis.resultado.discrepancia === SIN_RESULTADO_COMPLETO}
+        onSeleccionar={setJugadorPanel}
+      />
       <SeccionConsecuencias consecuencias={analisis.consecuencias} jugadores={jugadores} />
       <SeccionPorterias porterias={analisis.porterias} jugadores={jugadores} />
       <SeccionSanciones sanciones={analisis.sanciones} jugadores={jugadores} duracionSeg={analisis.desarrollo.duracionTotalSeg} />
